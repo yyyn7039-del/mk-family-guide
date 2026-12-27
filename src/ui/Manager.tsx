@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import {
   ArrowLeft,
+  LockKeyhole,
   ArrowRight,
   Check,
   ClipboardList,
@@ -147,7 +148,54 @@ function Bars({ title, entries, empty }: { title: string; entries: [string, numb
     </section>
   )
 }
-export function Manager({ t, data, back, update, busy }: Props) {
+export function Manager(props: Props) {
+  const { t, back } = props
+  const [open, setOpen] = useState(false)
+  const [wrong, setWrong] = useState(false)
+  if (open) return <Dashboard {...props} />
+  return (
+    <form
+      className="managerGate"
+      onSubmit={(event) => {
+        event.preventDefault()
+        const input = event.currentTarget.elements.namedItem('access') as HTMLInputElement
+        if (input.value === 'TEST') return setOpen(true)
+        setWrong(true)
+        input.focus()
+        input.select()
+      }}
+    >
+      <LockKeyhole size={26} aria-hidden="true" />
+      <h1>{t('Панель менеджера', 'Менеджер панелі')}</h1>
+      <label htmlFor="access">{t('Код доступа', 'Кіру коды')}</label>
+      <input
+        id="access"
+        name="access"
+        type="password"
+        autoFocus
+        autoComplete="off"
+        required
+        aria-invalid={wrong}
+        aria-describedby={wrong ? 'accessError' : undefined}
+        onChange={() => setWrong(false)}
+      />
+      {wrong && (
+        <small id="accessError" role="alert">
+          {t('Неверный код. Попробуйте ещё раз.', 'Код қате. Қайталап көріңіз.')}
+        </small>
+      )}
+      <button className="filled" type="submit">
+        {t('Войти', 'Кіру')}
+        <ArrowRight size={17} />
+      </button>
+      <button className="linkButton" type="button" onClick={back}>
+        <ArrowLeft size={16} />
+        {t('Вернуться в чат', 'Чатқа оралу')}
+      </button>
+    </form>
+  )
+}
+function Dashboard({ t, data, back, update, busy }: Props) {
   const [tab, setTab] = useState(0),
     [filter, setFilter] = useState('all')
   const orders = data.orders.filter((o) => o.status !== 'cancelled')

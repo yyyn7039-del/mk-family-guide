@@ -1,3 +1,45 @@
+.managerGate {
+  display: grid;
+  gap: 14px;
+  width: min(390px, calc(100% - 32px));
+  margin: clamp(24px, 10vh, 100px) auto 24px;
+  padding: clamp(20px, 5vw, 32px);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  color: var(--pine);
+}
+.managerGate h1 {
+  font:
+    600 24px/1.2 'Lora Variable',
+    serif;
+  margin-bottom: 8px;
+}
+.managerGate label {
+  font-size: 14px;
+  font-weight: 700;
+}
+.managerGate input {
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+  font-size: 16px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--muted);
+  letter-spacing: 0.18em;
+}
+.managerGate input:focus {
+  outline: 2px solid var(--pine);
+  outline-offset: 2px;
+}
+.managerGate small {
+  color: var(--danger);
+}
+.managerGate button {
+  justify-content: center;
+  min-height: 44px;
+}
 .chat {
   flex: 1;
   display: flex;
