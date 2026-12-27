@@ -162,7 +162,9 @@ export function cards(lines: Line[]): Card[] {
       spicy: f.hot,
       category: f.category,
       note: f.spiciness_note || undefined,
-      composition: f.composition || undefined,
+      composition: (!f.conflict && f.composition) || undefined,
+      description: (!f.conflict && f.description) || undefined,
+      conflict: f.conflict || undefined,
     }
   })
 }

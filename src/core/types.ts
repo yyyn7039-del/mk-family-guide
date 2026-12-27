@@ -74,6 +74,8 @@ export type Card = {
   portion: string
   spicy: boolean
   note?: string
+  description?: string
+  conflict?: boolean
   composition?: string
   category: string
 }

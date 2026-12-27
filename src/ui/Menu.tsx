@@ -1,15 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
-import {
-  Search,
-  Plus,
-  MapPin,
-  Flame,
-  Clock,
-  ChevronRight,
-  ChevronDown,
-  ArrowLeft,
-  AlertCircle,
-} from 'lucide-react'
+import { Search, Plus, MapPin, Flame, Clock, ChevronRight, ChevronDown, ArrowLeft } from 'lucide-react'
+import { DishInfo, Photo } from './Dish'
 import { Drawer, Mark } from './common'
 import {
   type Catalog,
@@ -235,14 +226,17 @@ export function Menu({ venues, initial, close, send, t, busy, current }: Props) 
                     aria-expanded={expanded === f.id}
                     onClick={() => setExpanded(expanded === f.id ? '' : f.id)}
                   >
-                    <b>
-                      {f.name} {f.hot && <Flame className="red" size={15} />} <ChevronDown size={13} />
-                    </b>
-                    <small>
-                      {!v && venues[f.venue]?.name + ' · '}
-                      {f.category}
-                      {f.portion && ' · ' + f.portion}
-                    </small>
+                    <Photo f={f} />
+                    <span>
+                      <b>
+                        {f.name} {f.hot && <Flame className="red" size={15} />} <ChevronDown size={13} />
+                      </b>
+                      <small>
+                        {!v && venues[f.venue]?.name + ' · '}
+                        {f.category}
+                        {f.portion && ' · ' + f.portion}
+                      </small>
+                    </span>
                   </button>
                   <strong>{amount(f.price)}</strong>
                   <button
@@ -254,26 +248,7 @@ export function Menu({ venues, initial, close, send, t, busy, current }: Props) 
                     <Plus size={18} />
                   </button>
                 </div>
-                {expanded === f.id && (
-                  <div className="details">
-                    <p>
-                      {f.conflict
-                        ? t(
-                            'Название расходится с описанием. Нужна проверка оператора.',
-                            'Атауы мен сипаттамасы сәйкес емес. Оператор тексеруі қажет.'
-                          )
-                        : f.description || t('Описание отсутствует.', 'Сипаттамасы жоқ.')}
-                    </p>
-                    {f.note && <p className="warn">{f.note}</p>}
-                    <small>
-                      <AlertCircle size={14} />{' '}
-                      {t(
-                        'Неполный состав. При аллергии уточните у оператора.',
-                        'Толық құрам емес. Аллергия болса, оператордан сұраңыз.'
-                      )}
-                    </small>
-                  </div>
-                )}
+                {expanded === f.id && <DishInfo f={f} t={t} />}
               </div>
             ))}
             {result && rows.length < result.count && (

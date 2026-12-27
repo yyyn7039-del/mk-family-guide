@@ -29,6 +29,7 @@ export type FoodView = {
   category: string
   hot: boolean
   note: string
+  composition?: string
   description: string
   conflict: boolean
 }

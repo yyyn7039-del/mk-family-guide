@@ -1,0 +1,164 @@
+.dishPhoto {
+  display: block;
+  flex: none;
+  width: 66px;
+  aspect-ratio: 1;
+  border-radius: 15px;
+  background-color: #eee5d6;
+  background-size: 606% 606%;
+  background-repeat: no-repeat;
+  box-shadow: inset 0 0 0 1px #57381e12;
+}
+.sheet0 {
+  background-image: url('./dishes0.jpg');
+}
+.sheet1 {
+  background-image: url('./dishes1.jpg');
+}
+.sheet2 {
+  background-image: url('./dishes2.jpg');
+}
+.foodTop .foodText,
+.line .dishToggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: flex-start;
+  text-align: left;
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.foodText > span:last-child,
+.dishToggle > span:last-child {
+  min-width: 0;
+}
+.dishToggle .dishPhoto {
+  width: 55px;
+}
+.line.dishLine {
+  flex-wrap: wrap;
+  row-gap: 9px;
+}
+.dishLine .dishToggle {
+  padding: 0;
+}
+.dishToggle .seeInfo {
+  color: var(--pineHi);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: #27684f60;
+}
+.details.dishInfo {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(108px, 34%) minmax(0, 1fr);
+  gap: 12px 16px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--rail);
+  margin: 4px 0 8px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.dishInfo figure {
+  margin: 0;
+}
+.dishInfo .dishPhoto {
+  width: 100%;
+  max-width: 204px;
+  margin: auto;
+}
+.dishInfo figcaption {
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+  margin-top: 6px;
+}
+.dishInfo .dishCopy p {
+  margin: 4px 0 8px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.dishInfo .dishCopy strong {
+  font-size: 15px;
+}
+.dishInfo .heatTag {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 12px;
+  background: var(--sage);
+  color: var(--pine);
+  font-size: 11px;
+  font-weight: 700;
+}
+.dishInfo .spicyTag {
+  background: #ffe4d3;
+  color: var(--danger);
+}
+.details.dishInfo small {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: flex-start;
+  margin: 0;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.dishInfo small svg {
+  flex: none;
+  margin-top: 2px;
+}
+.foodRow,
+.dishLine {
+  container-type: inline-size;
+}
+@container (max-width:410px) {
+  .foodTop .foodText,
+  .dishLine .dishToggle {
+    gap: 8px;
+  }
+  .foodTop .dishPhoto,
+  .dishToggle .dishPhoto {
+    width: 46px;
+    border-radius: 11px;
+  }
+  .details.dishInfo {
+    display: block;
+    padding: 12px;
+  }
+  .dishInfo figure {
+    margin: 0 auto 12px;
+  }
+  .dishInfo .dishPhoto {
+    max-width: 175px;
+  }
+  .details.dishInfo small {
+    margin-top: 10px;
+  }
+}
+@container (max-width:320px) {
+  .foodRow .foodTop {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1px 8px;
+  }
+  .foodTop .foodText {
+    grid-column: 1/-1;
+  }
+  .foodTop > strong {
+    padding-left: 54px;
+  }
+  .dishToggle .dishPhoto {
+    width: 38px;
+  }
+}

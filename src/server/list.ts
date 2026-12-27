@@ -27,6 +27,7 @@ export function listFood(params: URLSearchParams, ms: number) {
         category: f.category,
         hot: f.hot,
         note: f.spiciness_note,
+        composition: f.conflict ? '' : f.composition,
         description: f.conflict ? '' : f.description || f.composition,
         conflict: f.conflict,
       })),

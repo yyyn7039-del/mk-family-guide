@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { Photo, DishInfo } from './Dish'
+import { useState, useEffect, useRef, type ReactNode } from 'react'
 import {
   X,
   Flame,
@@ -104,25 +105,36 @@ export function Lines({
   send?: Send
   disabled?: boolean
 }) {
+  const [expanded, setExpanded] = useState('')
   return (
     <div className="lines">
       {lines.map((f) => (
-        <div className="line" key={f.id}>
-          <div>
-            <b>
-              {f.name} {f.spicy && <Flame size={14} className="red" />}
-            </b>
-            <small>
-              {f.portion && f.portion + ' · '}
-              {f.qty} × {amount(f.price)}
-            </small>
-            {f.composition && <small>{f.composition}</small>}
-            {f.note && <small className="warn">{f.note}</small>}
-          </div>
+        <div className="line dishLine" key={f.id}>
+          <button
+            className="dishToggle"
+            aria-expanded={expanded === f.id}
+            onClick={() => setExpanded(expanded === f.id ? '' : f.id)}
+          >
+            <Photo f={f} />
+            <span>
+              <b>
+                {f.name} {f.spicy && <Flame size={14} className="red" />}
+              </b>
+              <small>
+                {f.portion && f.portion + ' · '}
+                {f.qty} × {amount(f.price)}
+              </small>
+              <small className="seeInfo">
+                {expanded === f.id ? t('Свернуть', 'Жабу') : t('Состав и подача', 'Құрамы мен ұсынылуы')}
+              </small>
+              {f.note && <small className="warn">{f.note}</small>}
+            </span>
+          </button>
           <div className="price">
             <strong>{amount(f.qty * f.price)}</strong>
             {send && <Qty disabled={disabled} t={t} card={f} send={send} />}
           </div>
+          {expanded === f.id && <DishInfo f={f} t={t} />}
         </div>
       ))}
     </div>
