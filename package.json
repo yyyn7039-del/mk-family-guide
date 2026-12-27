@@ -1,0 +1,46 @@
+{
+  "name": "mk-assistant",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.14"
+  },
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "portable": "tsx scripts/portable.ts",
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc --noEmit && vite build",
+    "start": "tsx src/server/local.ts",
+    "test": "vitest run",
+    "auditmenu": "tsx scripts/menu-audit.ts",
+    "e2e": "playwright test",
+    "e2e:offline": "playwright test -c playwright.portable.ts",
+    "check": "tsc --noEmit",
+    "preview": "wrangler dev --local",
+    "db:local": "wrangler d1 migrations apply mk-family --local",
+    "deploy:check": "wrangler deploy --dry-run"
+  },
+  "dependencies": {
+    "@fontsource-variable/lora": "5.2.8",
+    "@fontsource-variable/manrope": "6.0.0",
+    "@fontsource-variable/onest": "6.0.0",
+    "hono": "5.0.6",
+    "lucide-react": "1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "prettier": "3.10.3",
+    "tsx": "4.23.16",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.177.0"
+  }
+}

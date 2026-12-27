@@ -1,0 +1,5 @@
+* text=auto eol=lf
+data/menu.json -text
+*.woff2 binary
+*.png binary
+*.webp binary
