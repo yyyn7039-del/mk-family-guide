@@ -22,6 +22,14 @@ const asian = 'Сәлем! Хочу что-нибудь азиатское, на
 const journey =
   asian + '|А без острого?|Ок, доставка к 19:00|город|Нет, спасибо|Демо, дом 1|Картой|Подтверждаю заказ'
 describe('Свободный диалог', () => {
+  test.each(['саламалейкум', 'Салам алейкум!', 'Ассалам алейкум'])(
+    'Приветствие %s не создаёт заказ',
+    (text) => {
+      const r = run(text)
+      expect(r.state.basket).toEqual([])
+      expect(r.message.text).toBe(run('салам').message.text)
+    }
+  )
   test('Доставка и повторное подтверждение', () => {
     const r = run(journey)
     expect(r.steps).toEqual(['offer', 'offer', 'zone', 'extras', 'address', 'pay', 'review', 'done'])
