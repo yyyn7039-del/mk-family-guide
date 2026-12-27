@@ -31,9 +31,14 @@ type Payload = {
 }
 export type Credentials = { secret: string; token: string }
 type Session = { demo: Demo; last: number }
+export function signed(raw: Buffer, signature: string, secret: string) {
+  if (!/^sha256=[0-9a-f]{64}$/.test(signature)) return false
+  const expected = createHmac('sha256', secret).update(raw).digest()
+  return timingSafeEqual(expected, Buffer.from(signature.slice(7), 'hex'))
+}
 export class WhatsApp {
   readonly sessions = new Map<string, Session>()
-  private key = randomBytes(32)
+
   private pending = new Map<string, { text: string; at: number }>()
   private serial = Promise.resolve()
   verified = false
@@ -57,8 +62,26 @@ export class WhatsApp {
   constructor(
     private phoneId: string,
     private verification: string,
-    private transport: typeof fetch = fetch
-  ) {}
+    private transport: typeof fetch = (...args) => fetch(...args),
+    private key: Buffer = randomBytes(32),
+    formatHash?: string
+  ) {
+    this.testRecipient = formatHash
+  }
+  snapshot() {
+    return {
+      sessions: [...this.sessions],
+      pending: [...this.pending],
+      counts: this.counts,
+      lastError: this.lastError,
+    }
+  }
+  restore(data: ReturnType<WhatsApp['snapshot']>) {
+    for (const [k, v] of data.sessions) this.sessions.set(k, v)
+    for (const [k, v] of data.pending) this.pending.set(k, v)
+    this.counts = data.counts
+    this.lastError = data.lastError
+  }
   private digest(input: string) {
     return createHmac('sha256', this.key).update(input).digest('hex')
   }
@@ -81,9 +104,7 @@ export class WhatsApp {
   async receive(raw: Buffer, signature: string, now = Date.now()) {
     const auth = this.credentials
     if (!auth) return 503
-    if (!/^sha256=[0-9a-f]{64}$/.test(signature)) return 403
-    const expected = createHmac('sha256', auth.secret).update(raw).digest()
-    if (!timingSafeEqual(expected, Buffer.from(signature.slice(7), 'hex'))) return 403
+    if (!signed(raw, signature, auth.secret)) return 403
     this.counts.signed++
     let payload: Payload
     try {

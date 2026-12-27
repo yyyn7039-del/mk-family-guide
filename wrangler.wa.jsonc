@@ -1,0 +1,11 @@
+{
+  "name": "mk-family-wa",
+  "main": "src/server/wa-cloud.ts",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "durable_objects": { "bindings": [{ "name": "BOT", "class_name": "WaBot" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WaBot"] }],
+}
