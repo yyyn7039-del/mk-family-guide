@@ -1,0 +1,107 @@
+import { createHmac } from 'node:crypto'
+import { test, expect } from 'vitest'
+import { WhatsApp } from '../src/server/whatsapp'
+const ms = Date.parse('2026-12-27T13:00:00+05:00')
+const phone = '00000000001'
+function setup(errors: number[] = []) {
+  const texts: string[] = []
+  const service = new WhatsApp(phone, 'verify-test', async (url, opts) => {
+    expect(url).toBe('https://graph.facebook.com/v26.0/' + phone + '/messages')
+    const body = JSON.parse(String(opts?.body))
+    expect(body.type).toBe('text')
+    expect(body.to).toMatch(/^0+\d$/)
+    texts.push(body.text.body)
+    const status = errors.shift() || 200
+    return Response.json(status === 200 ? { messages: [{ id: 'test' }] } : { error: { code: 190 } }, {
+      status,
+    })
+  })
+  service.credentials = { secret: 'test-only', token: 'test-only' }
+  let index = 0
+  const event = (text: string, from = '00000000000', id = String(++index), target = phone, age = 0) => {
+    const m = { from, id, timestamp: String((ms - age) / 1000), type: 'text', text: { body: text } }
+    const raw = Buffer.from(
+      JSON.stringify({
+        object: 'whatsapp_business_account',
+        entry: [
+          {
+            changes: [
+              { field: 'messages', value: { metadata: { phone_number_id: target }, messages: [m] } },
+            ],
+          },
+        ],
+      })
+    )
+    return service.receive(
+      raw,
+      'sha256=' + createHmac('sha256', 'test-only').update(raw).digest('hex'),
+      ms
+    )
+  }
+  return { service, event, texts }
+}
+test('Meta GET handshake and signed body required', async () => {
+  const { service, texts } = setup()
+  const p = new URLSearchParams('hub.mode=subscribe&hub.challenge=182&hub.verify_token=verify-test')
+  expect(service.verify(p)).toBe('182')
+  p.set('hub.verify_token', 'other')
+  expect(service.verify(p)).toBeUndefined()
+  expect(await service.receive(Buffer.from('{}'), 'sha256=' + '0'.repeat(64))).toBe(403)
+  expect(texts).toEqual([])
+})
+test('Only the test sender can receive fresh messages', async () => {
+  const { event, texts } = setup()
+  await event('hello', undefined, undefined, 'another')
+  await event('hello', undefined, undefined, phone, 900000)
+  expect(texts).toHaveLength(0)
+})
+test('RU checkout and manager handoff over WhatsApp', async () => {
+  const { event, service, texts } = setup()
+  for (const line of [
+    'Азиатское на двоих до 7000',
+    'А без острого?',
+    'Доставка к 19:00',
+    'По городу',
+    'Нет',
+    'Демо, дом 1',
+    'Картой',
+    'Подтверждаю заказ',
+  ])
+    expect(await event(line)).toBe(200)
+  expect(texts[0]).toContain('5 980')
+  expect(texts[0]).toContain('Сомян')
+  expect(texts[3]).toContain('1 020')
+  const session = [...service.sessions.values()][0]
+  expect(session.demo.orders[0]).toMatchObject({
+    subtotal: 5980,
+    channel: 'whatsapp',
+    restaurant: 'Wok Point',
+  })
+  expect(JSON.stringify(session)).not.toContain('00000000000')
+})
+test('Concurrent retries do not double a basket and keep sessions separate', async () => {
+  const { event, service, texts } = setup()
+  await Promise.all([
+    event('Екі адамға азиялық тағам', undefined, 'abc'),
+    event('Екі адамға азиялық тағам', undefined, 'abc'),
+  ])
+  expect(texts.length).toBe(1)
+  expect(texts[0]).toContain('адам')
+  await event('Привет', '00000000002')
+  expect(service.sessions.size).toBe(2)
+  service.purge(ms + 86400001)
+  expect(service.sessions.size).toBe(0)
+})
+test('Expired token can retry with original response and no extra state change', async () => {
+  const { event, service, texts } = setup([401])
+  expect(await event('Сомян', undefined, 'abc')).toBe(503)
+  expect(await event('Сомян', undefined, 'abc')).toBe(200)
+  expect(texts[1]).toBe(texts[0])
+  expect([...service.sessions.values()][0].demo.messages).toBe(1)
+})
+test('Numbered choices use a slash so guest counts stay unambiguous', async () => {
+  const { event, texts } = setup()
+  await event('донер')
+  await event('/1')
+  expect(texts[1]).toMatch(/получить заказ/)
+})

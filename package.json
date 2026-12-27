@@ -12,6 +12,7 @@
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
     "start": "tsx src/server/local.ts",
+    "whatsapp": "tsx src/server/wa-local.ts",
     "test": "vitest run",
     "auditmenu": "tsx scripts/menu-audit.ts",
     "e2e": "playwright test",

@@ -91,7 +91,7 @@ export type Order = {
   lang: Lang
   status: Status
   preferences?: Pick<Filters, 'spice' | 'avoid'>
-  channel: 'web'
+  channel: 'web' | 'whatsapp'
   note: string
 }
 export type Ticket = {
