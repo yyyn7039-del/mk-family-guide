@@ -7,6 +7,7 @@ function setup(errors: number[] = [], recipients?: string[]) {
   const texts: string[] = []
   const service = new WhatsApp(phone, 'verify-test', async (url, opts) => {
     expect(url).toBe('https://graph.facebook.com/v26.0/' + phone + '/messages')
+    expect(opts?.redirect).toBe('manual')
     const body = JSON.parse(String(opts?.body))
     expect(body.type).toBe('text')
     if (recipients) recipients.push(body.to)
@@ -49,6 +50,42 @@ test('The exact verified test recipient alone uses the alternate Meta format', a
   await event('саламалейкум', '70000000000')
   await event('привет', '70000000001')
   expect(recipients).toEqual(['780000000000', '70000000001'])
+})
+test('Signed delivery events are counted without persisting recipient IDs', async () => {
+  const { service, texts } = setup()
+  const raw = Buffer.from(
+    JSON.stringify({
+      object: 'whatsapp_business_account',
+      entry: [
+        {
+          changes: [
+            {
+              field: 'messages',
+              value: {
+                metadata: { phone_number_id: phone },
+                statuses: [
+                  { status: 'delivered', recipient_id: 'dummy-recipient' },
+                  { status: 'read' },
+                  { status: 'failed', errors: [{ code: 123 }] },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    })
+  )
+  expect(
+    await service.receive(
+      raw,
+      'sha256=' + createHmac('sha256', 'test-only').update(raw).digest('hex'),
+      ms
+    )
+  ).toBe(200)
+  expect(service.counts).toMatchObject({ delivered: 1, read: 1, deliveryFailures: 1 })
+  expect(service.lastError).toBe(123)
+  expect(JSON.stringify(service.snapshot())).not.toContain('dummy-recipient')
+  expect(texts).toHaveLength(0)
 })
 test('Meta GET handshake and signed body required', async () => {
   const { service, texts } = setup()

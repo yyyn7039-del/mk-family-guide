@@ -26,7 +26,14 @@ type Event = { id: string; from: string; timestamp: string; type: string; text?:
 type Payload = {
   object?: string
   entry?: {
-    changes?: { field: string; value?: { metadata?: { phone_number_id: string }; messages?: Event[] } }[]
+    changes?: {
+      field: string
+      value?: {
+        metadata?: { phone_number_id: string }
+        messages?: Event[]
+        statuses?: { status?: string; errors?: { code: number }[] }[]
+      }
+    }[]
   }[]
 }
 export type Credentials = { secret: string; token: string }
@@ -42,7 +49,16 @@ export class WhatsApp {
   private pending = new Map<string, { text: string; at: number }>()
   private serial = Promise.resolve()
   verified = false
-  counts = { signed: 0, received: 0, sent: 0, failed: 0, other: 0 }
+  counts = {
+    signed: 0,
+    received: 0,
+    sent: 0,
+    failed: 0,
+    other: 0,
+    delivered: 0,
+    read: 0,
+    deliveryFailures: 0,
+  }
   lastError = 0
   credentials?: Credentials
   private testRecipient?: string
@@ -79,7 +95,7 @@ export class WhatsApp {
   restore(data: ReturnType<WhatsApp['snapshot']>) {
     for (const [k, v] of data.sessions) this.sessions.set(k, v)
     for (const [k, v] of data.pending) this.pending.set(k, v)
-    this.counts = data.counts
+    Object.assign(this.counts, data.counts)
     this.lastError = data.lastError
   }
   private digest(input: string) {
@@ -119,6 +135,15 @@ export class WhatsApp {
         if (change?.field !== 'messages' || change.value?.metadata?.phone_number_id !== this.phoneId) {
           this.counts.other++
           continue
+        }
+        // Count signed status events, never store the recipient, message ID or webhook body.
+        for (const status of Array.isArray(change.value.statuses) ? change.value.statuses : []) {
+          if (status?.status === 'delivered') this.counts.delivered++
+          if (status?.status === 'read') this.counts.read++
+          if (status?.status === 'failed') {
+            this.counts.deliveryFailures++
+            this.lastError = Number(status.errors?.[0]?.code) || -5
+          }
         }
         for (const m of Array.isArray(change.value.messages) ? change.value.messages : []) {
           const age = now - Number(m?.timestamp) * 1000
@@ -183,7 +208,7 @@ export class WhatsApp {
         'https://graph.facebook.com/v26.0/' + this.phoneId + '/messages',
         {
           method: 'POST',
-          redirect: 'error',
+          redirect: 'manual',
           signal: AbortSignal.timeout(8000),
           headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + auth.token },
           body: JSON.stringify({
@@ -194,6 +219,11 @@ export class WhatsApp {
           }),
         }
       )
+      if (!res.headers.get('content-type')?.includes('json')) {
+        this.lastError = -1000 - res.status
+        this.counts.failed++
+        return false
+      }
       const json = (await res.json()) as { messages?: { id: string }[]; error?: { code: number } }
       if (res.ok && json.messages?.[0]?.id) {
         this.counts.sent++
@@ -207,8 +237,15 @@ export class WhatsApp {
         this.counts.failed++
         return true
       }
-    } catch {
-      this.lastError = -1
+    } catch (error) {
+      this.lastError =
+        error instanceof TypeError
+          ? -2
+          : error instanceof SyntaxError
+            ? -3
+            : error instanceof Error && error.name === 'TimeoutError'
+              ? -4
+              : -1
     }
     this.counts.failed++
     return false
