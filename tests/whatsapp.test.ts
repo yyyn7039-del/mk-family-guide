@@ -3,13 +3,14 @@ import { test, expect } from 'vitest'
 import { WhatsApp } from '../src/server/whatsapp'
 const ms = Date.parse('2026-12-27T13:00:00+05:00')
 const phone = '00000000001'
-function setup(errors: number[] = []) {
+function setup(errors: number[] = [], recipients?: string[]) {
   const texts: string[] = []
   const service = new WhatsApp(phone, 'verify-test', async (url, opts) => {
     expect(url).toBe('https://graph.facebook.com/v26.0/' + phone + '/messages')
     const body = JSON.parse(String(opts?.body))
     expect(body.type).toBe('text')
-    expect(body.to).toMatch(/^0+\d$/)
+    if (recipients) recipients.push(body.to)
+    else expect(body.to).toMatch(/^0+\d$/)
     texts.push(body.text.body)
     const status = errors.shift() || 200
     return Response.json(status === 200 ? { messages: [{ id: 'test' }] } : { error: { code: 190 } }, {
@@ -40,6 +41,15 @@ function setup(errors: number[] = []) {
   }
   return { service, event, texts }
 }
+test('The exact verified test recipient alone uses the alternate Meta format', async () => {
+  const recipients: string[] = []
+  const { service, event } = setup([], recipients)
+  expect(service.setTestFormat('70000000000', '780000000001')).toBe(false)
+  expect(service.setTestFormat('70000000000', '780000000000')).toBe(true)
+  await event('саламалейкум', '70000000000')
+  await event('привет', '70000000001')
+  expect(recipients).toEqual(['780000000000', '70000000001'])
+})
 test('Meta GET handshake and signed body required', async () => {
   const { service, texts } = setup()
   const p = new URLSearchParams('hub.mode=subscribe&hub.challenge=182&hub.verify_token=verify-test')

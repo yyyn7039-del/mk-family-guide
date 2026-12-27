@@ -70,6 +70,7 @@ function page() {
  <small>HAHYRYHSTAN　/　Локальный режим</small><h1>MK Family · WhatsApp</h1>
  <article><h2>Тестовый номер Meta</h2>
  <p>Вебхук ${wa.verified ? 'проверен' : 'ожидает проверки'} · Ключи ${wa.credentials ? 'загружены в память' : 'не введены'}</p>
+ ${wa.testFormatEnabled ? '<p>Формат Meta для одного тестового получателя включён</p>' : ''}
  <p>Входящих ${c.received} · Принято API ${c.sent} · Ошибок ${c.failed} · Подписанных событий ${c.signed}</p>
  ${wa.lastError ? '<strong>Последняя ошибка API ' + wa.lastError + '</strong>' : ''}
  <a href="/">Обновить</a>
@@ -78,6 +79,10 @@ function page() {
  <p>Вставьте данные из приложения chat bot. Они останутся в памяти процесса до остановки. Маркер отправляется только API Meta. Не отправляйте ключи в чат.</p>
  ${form}<label>Временный маркер доступа (WhatsApp, шаг 1)<input required type="password" autocomplete="new-password" name="token" minlength="32" maxlength="4096"></label>
  <label>Секрет приложения (Настройки приложения → Основное)<input required type="password" autocomplete="new-password" name="secret" pattern="[a-fA-F0-9]{32}"></label>
+ <details><summary>Особый формат тестового получателя · необязательно</summary>
+ <p>Только если для одного получателя Meta показывает 7… во входящем событии и 78… в команде успешно доставленного теста. Укажите только цифры. В памяти останется код сопоставления.</p>
+ <label>Входящий ID теста<input type="password" name="incoming" autocomplete="off"></label>
+ <label>Адрес из успешного теста Meta<input type="password" name="outgoing" autocomplete="off"></label></details>
  <button>Подключить на этом компьютере</button></form></details></article>
  <h2>Тестовая очередь</h2>
  ${orders.length + tickets.length ? '' : '<article>После подтверждения в WhatsApp здесь появится заказ.</article>'}
@@ -156,6 +161,10 @@ createServer(async (req, res) => {
               ' ' +
               esc((info?.error?.message ?? '').replace(/[A-Za-z0-9_-]{12,}/g, '***').slice(0, 200))
           )
+        return
+      }
+      if (!wa.setTestFormat(p.get('incoming')?.trim() || '', p.get('outgoing')?.trim() || '')) {
+        res.writeHead(400).end('Не совпадают данные получателя.')
         return
       }
       wa.credentials = { token, secret }

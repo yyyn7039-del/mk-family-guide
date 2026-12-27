@@ -40,6 +40,20 @@ export class WhatsApp {
   counts = { signed: 0, received: 0, sent: 0, failed: 0, other: 0 }
   lastError = 0
   credentials?: Credentials
+  private testRecipient?: string
+  // Only use a different dialing format if the Meta test panel confirms this exact pair.
+  setTestFormat(inbound: string, outbound: string) {
+    if (!inbound && !outbound) {
+      this.testRecipient = undefined
+      return true
+    }
+    if (!/^7\d{10}$/.test(inbound) || outbound !== '78' + inbound.slice(1)) return false
+    this.testRecipient = this.digest('format:' + inbound)
+    return true
+  }
+  get testFormatEnabled() {
+    return !!this.testRecipient
+  }
   constructor(
     private phoneId: string,
     private verification: string,
@@ -153,7 +167,7 @@ export class WhatsApp {
           headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + auth.token },
           body: JSON.stringify({
             messaging_product: 'whatsapp',
-            to: m.from,
+            to: this.testRecipient === this.digest('format:' + m.from) ? '78' + m.from.slice(1) : m.from,
             type: 'text',
             text: { body: output, preview_url: false },
           }),
