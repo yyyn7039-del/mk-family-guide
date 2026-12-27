@@ -121,6 +121,24 @@ test('signed webhook isolates both numbers and rejects forged public paths', asy
     ).status
   }
   expect(await send(['pub-id'], 'bad')).toBe(403)
+  const dedicated = '/webhook/public'
+  expect(await send(['pub-id'], 'bad', dedicated)).toBe(403)
+  const challenge = async (token: string) =>
+    worker.fetch(
+      new Request(
+        'https://example.org/webhook/public?hub.mode=subscribe&hub.challenge=123&hub.verify_token=' +
+          token
+      ),
+      env
+    )
+  expect((await challenge(env.VERIFY_TOKEN)).status).toBe(403)
+  expect(
+    await (
+      await challenge(createHmac('sha256', env.OPERATOR_KEY).update('public-webhook-v1').digest('hex'))
+    ).text()
+  ).toBe('123')
+  expect(await send(['pub-id'], 'sig', dedicated)).toBe(200)
+  expect(seen.pop()).toBe('public/public/webhook')
   expect(await send(['pub-id'], 'sig', '/public/webhook')).toBe(404)
   expect(await send(['test-id'])).toBe(200)
   expect(await send(['pub-id'])).toBe(200)

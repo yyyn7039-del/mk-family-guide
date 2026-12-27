@@ -1,4 +1,4 @@
-import { timingSafeEqual } from 'node:crypto'
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import { signed, WhatsApp } from './whatsapp'
 import { move } from './runtime'
 type Snapshot = ReturnType<WhatsApp['snapshot']>
@@ -60,9 +60,26 @@ export default {
       !(e.SESSION_KEY?.length >= 32)
     )
       return result(503)
-    if (url.pathname === '/webhook') {
+    const dedicated = url.pathname === '/webhook/public'
+    if (dedicated || url.pathname === '/webhook') {
+      if (
+        dedicated &&
+        (!e.PUBLIC_PHONE_ID ||
+          !e.PUBLIC_META_TOKEN ||
+          e.PUBLIC_PHONE_ID === e.PHONE_ID ||
+          !(e.OPERATOR_KEY?.length >= 32))
+      )
+        return result(503)
       if (req.method === 'GET') {
-        const challenge = service(e).verify(url.searchParams)
+        const config = dedicated
+          ? {
+              ...e,
+              VERIFY_TOKEN: createHmac('sha256', e.OPERATOR_KEY)
+                .update('public-webhook-v1')
+                .digest('hex'),
+            }
+          : e
+        const challenge = service(config).verify(url.searchParams)
         return challenge ? new Response(challenge) : result(403)
       }
       if (req.method !== 'POST') return result(405)
@@ -72,6 +89,15 @@ export default {
       const raw = Buffer.from(await req.arrayBuffer())
       if (raw.length > 524288) return result(413)
       if (!signed(raw, sig, e.APP_SECRET)) return result(403)
+      // The public inbox filters signed events by its own phone ID, including mixed batches.
+      if (dedicated)
+        return e.BOT.getByName('public').fetch(
+          new Request(url.origin + '/public/webhook', {
+            method: 'POST',
+            headers: { 'x-hub-signature-256': sig },
+            body: raw,
+          })
+        )
       req = new Request(url.origin + '/webhook', {
         method: 'POST',
         headers: { 'x-hub-signature-256': sig },
