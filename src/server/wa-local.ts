@@ -100,7 +100,7 @@ createServer(async (req, res) => {
     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
   )
   res.setHeader('Cache-Control', 'no-store')
-  res.setHeader('Referrer-Policy', 'no-referrer')
+  res.setHeader('Referrer-Policy', 'same-origin')
   res.setHeader('Content-Type', 'text/html; charset=utf-8')
   if (
     req.headers.host !== admin ||
@@ -133,6 +133,29 @@ createServer(async (req, res) => {
         secret = p.get('secret')?.trim() || ''
       if (!/^[A-Za-z0-9._|-]{32,4096}$/.test(token) || !/^[a-fA-F0-9]{32}$/.test(secret)) {
         res.writeHead(400).end('Проверьте формат ключей.')
+        return
+      }
+      // Check the token against the configured sender without sending a message.
+      const check = await fetch('https://graph.facebook.com/v26.0/' + phoneId + '?fields=id', {
+        headers: { Authorization: 'Bearer ' + token },
+        redirect: 'error',
+        signal: AbortSignal.timeout(10000),
+      }).catch(() => null)
+      const info = (await check?.json()) as
+        { id?: string; error?: { code?: number; error_subcode?: number; message?: string } } | undefined
+      if (!check?.ok || info?.id !== phoneId) {
+        res
+          .writeHead(400)
+          .end(
+            'Meta не подтвердила доступ к тестовому номеру. HTTP ' +
+              (check?.status ?? 0) +
+              ' code ' +
+              Number(info?.error?.code) +
+              ' sub ' +
+              Number(info?.error?.error_subcode) +
+              ' ' +
+              esc((info?.error?.message ?? '').replace(/[A-Za-z0-9_-]{12,}/g, '***').slice(0, 200))
+          )
         return
       }
       wa.credentials = { token, secret }
