@@ -167,7 +167,10 @@ export function Manager(props: Props) {
     >
       <LockKeyhole size={26} aria-hidden="true" />
       <h1>{t('Панель менеджера', 'Менеджер панелі')}</h1>
-      <label htmlFor="access">{t('Код доступа', 'Кіру коды')}</label>
+      <label htmlFor="access">
+        {t('Код доступа', 'Кіру коды')}
+        <span>{t('Тестовый код "TEST"', 'Сынақ коды "TEST"')}</span>
+      </label>
       <input
         id="access"
         name="access"

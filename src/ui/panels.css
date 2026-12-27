@@ -16,8 +16,17 @@
   margin-bottom: 8px;
 }
 .managerGate label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
   font-size: 14px;
   font-weight: 700;
+}
+.managerGate label span {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
 }
 .managerGate input {
   min-width: 0;
