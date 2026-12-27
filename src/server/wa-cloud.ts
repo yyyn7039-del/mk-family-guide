@@ -4,8 +4,9 @@ import { move } from './runtime'
 type Snapshot = ReturnType<WhatsApp['snapshot']>
 interface Context {
   storage: {
-    get(key: string): Promise<Snapshot | undefined>
-    put(key: string, data: Snapshot): Promise<void>
+    get<T = Snapshot>(key: string): Promise<T | undefined>
+    put<T>(key: string, data: T): Promise<void>
+    delete(key: string): Promise<boolean>
     setAlarm(time: number): Promise<void>
     deleteAll(): Promise<void>
   }
@@ -20,17 +21,32 @@ interface Env {
   VERIFY_TOKEN: string
   OPERATOR_KEY: string
   FORMAT_HASH?: string
+  PUBLIC_PHONE_ID?: string
+  PUBLIC_META_TOKEN?: string
 }
 const result = (status: number) => new Response(null, { status })
-function service(e: Env) {
+type Storage = Context['storage']
+export async function reserve(store: Storage, now: number) {
+  const month = new Date(now + 5 * 3600000).toISOString().slice(0, 7)
+  const prior = await store.get<{ month: string; count: number }>('quota')
+  const count = prior?.month === month ? prior.count : 0
+  if (count >= 900) return false
+  await store.put('quota', { month, count: count + 1 })
+  return true
+}
+function service(e: Env, publicStore?: Storage) {
   const bot = new WhatsApp(
-    e.PHONE_ID,
+    publicStore ? e.PUBLIC_PHONE_ID! : e.PHONE_ID,
     e.VERIFY_TOKEN,
-    (...args) => fetch(...args),
-    Buffer.from(e.SESSION_KEY),
-    e.FORMAT_HASH
+    async (...args) => {
+      if (publicStore && !(await reserve(publicStore, Date.now())))
+        return Response.json({ error: { code: -900 } }, { status: 403 })
+      return fetch(...args)
+    },
+    Buffer.from(e.SESSION_KEY + (publicStore ? ':public' : '')),
+    publicStore ? undefined : e.FORMAT_HASH
   )
-  bot.credentials = { secret: e.APP_SECRET, token: e.META_TOKEN }
+  bot.credentials = { secret: e.APP_SECRET, token: publicStore ? e.PUBLIC_META_TOKEN! : e.META_TOKEN }
   return bot
 }
 export default {
@@ -61,6 +77,27 @@ export default {
         headers: { 'x-hub-signature-256': sig },
         body: raw,
       })
+      if (e.PUBLIC_PHONE_ID && e.PUBLIC_META_TOKEN && e.PUBLIC_PHONE_ID !== e.PHONE_ID) {
+        const ids = new Set<string>()
+        try {
+          for (const row of JSON.parse(raw.toString()).entry ?? [])
+            for (const c of row.changes ?? []) ids.add(c.value?.metadata?.phone_number_id)
+        } catch {
+          return result(400)
+        }
+        if (ids.has(e.PUBLIC_PHONE_ID)) {
+          const pub = e.BOT.getByName('public').fetch(
+            new Request(url.origin + '/public/webhook', {
+              method: 'POST',
+              headers: req.headers,
+              body: raw,
+            })
+          )
+          if (!ids.has(e.PHONE_ID)) return pub
+          const responses = await Promise.all([pub, e.BOT.getByName('test').fetch(req)])
+          return result(responses.every((x) => x.ok) ? 200 : 503)
+        }
+      }
     } else if (url.pathname === '/operator') {
       const actual = Buffer.from(req.headers.get('authorization') || '')
       const expected = Buffer.from('Bearer ' + e.OPERATOR_KEY)
@@ -71,11 +108,13 @@ export default {
       )
         return result(403)
       if (!['GET', 'POST'].includes(req.method)) return result(405)
+      if (url.searchParams.get('line') === 'public' && e.PUBLIC_META_TOKEN && e.PUBLIC_PHONE_ID)
+        return e.BOT.getByName('public').fetch(new Request(url.origin + '/public/operator', req))
     } else return result(404)
     return e.BOT.getByName('test').fetch(req)
   },
 }
-// One serialized inbox for the small set of approved Meta test recipients.
+// Each phone has its own serialized inbox and independent storage.
 export class WaBot {
   constructor(
     private ctx: Context,
@@ -88,19 +127,23 @@ export class WaBot {
     if (!data) return
     bot.restore(data)
     bot.purge(Date.now())
-    if (!bot.sessions.size) return store.deleteAll()
+    if (!bot.sessions.size) {
+      await store.delete('state')
+      return
+    }
     await store.setAlarm(Date.now() + 3600000)
     await store.put('state', bot.snapshot())
   }
   fetch(req: Request) {
     return this.ctx.blockConcurrencyWhile(async () => {
       const store = this.ctx.storage
-      const bot = service(this.env)
+      const path = new URL(req.url).pathname
+      const bot = service(this.env, path.startsWith('/public/') ? store : undefined)
       const data = await store.get('state')
       if (data) bot.restore(data)
       bot.purge(Date.now())
       let status = 200
-      if (new URL(req.url).pathname === '/operator') {
+      if (path.endsWith('/operator')) {
         const demos = [...bot.sessions.values()].map((x) => x.demo)
         if (req.method === 'GET')
           return Response.json(
