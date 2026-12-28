@@ -1,8 +1,9 @@
+import { label } from '../core/grouping'
 import type { Demo } from './db'
 import type { State, Status } from '../core/types'
 import { initial } from '../core/types'
 import { reply, type Input } from '../core/dialogue'
-import { cards, subtotal, venues } from '../core/catalog'
+import { cards, basketTotal as subtotal, venues } from '../core/catalog'
 import { nextStatuses } from './status'
 export function viewState(s: State) {
   const lines = s.order ? [] : s.basket
@@ -16,7 +17,7 @@ export function viewState(s: State) {
     zone: s.zone,
     branch: s.branch,
     venue: s.venue,
-    restaurant: s.venue === undefined ? undefined : venues[s.venue]?.name,
+    restaurant: lines.length ? label(lines) : s.venue === undefined ? undefined : venues[s.venue]?.name,
     lines: cards(lines),
     total: subtotal(lines),
     order: s.order,

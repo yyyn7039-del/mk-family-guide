@@ -163,6 +163,7 @@ export function Chat({ t, data, entries, send, busy, menu, cart, manager, voice,
                       <div className="basketCard">
                         <div className="spread">
                           <h3>
+                            {bot.comparison && t('Вариант 1 · ', '1-нұсқа · ')}
                             <ChefHat size={19} />
                             {bot.restaurant}
                           </h3>
@@ -176,6 +177,7 @@ export function Chat({ t, data, entries, send, busy, menu, cart, manager, voice,
                           <strong className="sum">{amount(bot.subtotal!)}</strong>
                         </div>
                       </div>
+                      {bot.comparison && <div className="comparisonCard">{glued(bot.comparison)}</div>}
                       <div className="replyText">{bot.text.split('\n').at(-1)}</div>
                     </>
                   ) : (

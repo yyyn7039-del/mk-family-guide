@@ -1,6 +1,8 @@
+import { balance, freight, commonSlot, groups } from './grouping'
+import { paired } from './pairs'
 import { initial, type Lang, type ModelHints, type Reply, type State, type Order } from './types'
-import { merge, item, venues, delivery, norm, money, subtotal, menu } from './catalog'
-import { isOpen, localMinute, nextSlot, displayTime, shipping, validSlot } from './clock'
+import { merge, item, venues, delivery, norm, money, basketTotal as subtotal, menu } from './catalog'
+import { isOpen, localMinute, nextSlot, displayTime } from './clock'
 import { language, readGeo, readCounts, readTime } from './numbers'
 import {
   allergy,
@@ -58,6 +60,24 @@ export function reply(
   const l = tr(s.lang)
   const candidate = s.pendingSwitch
   const drink = s.pendingDrink
+  const second = s.second
+  delete s.second
+  if (
+    !input.action &&
+    second &&
+    s.step === 'offer' &&
+    /^(?:выбрать |беру |давай )?(?:вариант 2|2 вариант|второй вариант|второй|2 нусканы тандау|екинши нуска)$/.test(
+      t
+    )
+  ) {
+    s.basket = second
+    if (limitWarning(s) || commonSlot(s, now, s.time).time !== (s.time ?? now + 60))
+      return cartView(
+        { ...s, basket: previous.basket },
+        l('Условия изменились. Сохранил корзину.', 'Шарттар өзгерді. Себет сақталды.')
+      )
+    return cartView(s, balance(s))
+  }
   delete s.pendingSwitch
   delete s.pendingDrink
   if (!input.action && (candidate || drink)) {
@@ -76,15 +96,9 @@ export function reply(
       candidate &&
       /^(да|да сменить|сменить ресторан|согласен|ок|иа|ия|ауыстыру|иа ауыстыру)$/.test(t)
     ) {
-      const v = candidate.venue!
       if (
-        !validSlot(
-          v,
-          now,
-          candidate.mode || 'pickup',
-          candidate.time ?? now + delivery.min_minutes,
-          candidate.branch
-        )
+        commonSlot(candidate, now, candidate.time).time !==
+        (candidate.time ?? now + delivery.min_minutes)
       )
         return cartView(
           s,
@@ -147,8 +161,20 @@ export function reply(
   const target = result.state.venue
   if (
     !current ||
+    (result.state.basket.length < current.basket.length &&
+      result.state.basket.every((x) => current.basket.some((y) => x.id === y.id && x.qty <= y.qty)) &&
+      !result.message.text.includes('частичный вариант')) ||
     target === undefined ||
-    (target === before && !/частичный вариант|Ішінара/.test(result.message.text)) ||
+    (target === before &&
+      groups(result.state.basket)
+        .map((x) => x.v)
+        .sort()
+        .join() ===
+        groups(current.basket)
+          .map((x) => x.v)
+          .sort()
+          .join() &&
+      !/частичный вариант|Ішінара/.test(result.message.text)) ||
     !result.state.basket.length ||
     result.message.ticket
   )
@@ -435,7 +461,7 @@ function processTurn(
     if (isYes && !isNo) {
       s.basket = merge(s.basket, { id: extra.id, qty: 1 })
       const sum = subtotal(s.basket)
-      s.approvedLimit = sum + (s.budgetAll ? shipping(sum, s.mode, s.zone).floor : 0)
+      s.approvedLimit = sum + (s.budgetAll ? freight(s).floor : 0)
       return checkout(s, ms, id, l('Добавил. Блюда — ', 'Қостым. Тағамдар — ') + money(sum) + '.')
     }
     if (
@@ -570,14 +596,14 @@ function processTurn(
     delete s.suggestion
   }
   if (times.asap || /ен жакын уакыт/.test(t) || (s.step === 'time' && isYes)) {
-    if (s.venue !== undefined) s.time = nextSlot(s.venue, now, s.mode, s.branch).time
+    if (s.venue !== undefined) s.time = commonSlot(s, now).time
     delete s.suggestion
   }
   if (s.step === 'time' && isNo)
     return answer(l('На какое время перенести?', 'Қай уақытқа ауыстырайық?'))
   if (s.step === 'offer' && s.alternative && isYes) {
     const sum = subtotal(s.basket)
-    s.approvedLimit = sum + (s.budgetAll ? shipping(sum, s.mode, s.zone).floor : 0)
+    s.approvedLimit = sum + (s.budgetAll ? freight(s).floor : 0)
     s.alternative = false
     return checkout(s, ms, id)
   }
@@ -679,6 +705,115 @@ function processTurn(
     delete s.extra
   }
   const miss = impossible(t) || (p.names.length > 1 ? 'multi' : '')
+  if (miss === 'multi') {
+    const fragments = raw
+      .toLowerCase()
+      .split(/\s+(?:и|плюс|және|жане|мен|пен)\s+|[,;+]/)
+      .map(canonical)
+    const set: State = {
+      ...initial(s.lang),
+      budget: counts.budget ?? s.budget,
+      people: counts.people,
+      avoid: [...(s.avoid || []), ...p.avoid],
+      spice: p.spice ?? s.spice,
+      mode: geo.mode ?? (geo.zone ? 'delivery' : s.mode),
+      zone: geo.zone ?? s.zone,
+      time: times.time ?? s.time,
+      pay: geo.pay ?? s.pay,
+      budgetAll: s.budgetAll || /с доставкой|включая доставку/.test(t),
+    }
+    const fail = () =>
+      answer(
+        l(
+          'Не нашёл точного сочетания. Назовите по блюду для каждого ресторана. Корзину не меняю.',
+          'Әр мейрамханадан бір тағамды атаңыз. Себет өзгермейді.'
+        ),
+        [l('Меню', 'Мәзір')]
+      )
+    if (fragments.length !== p.names.length || fragments.length > 3) return fail()
+    for (const fragment of fragments) {
+      const a = parseTaste(fragment),
+        v = a.restaurant,
+        n = readCounts(fragment)
+      if (a.names.length !== 1 || v === undefined || (!a.dish && !a.exact) || impossible(fragment))
+        return fail()
+      const exact = a.exact && (!a.dish || item(a.exact).title.includes(' ')) ? a.exact : undefined
+      const qty =
+        n.qty ?? Number(fragment.match(/^(?:хочу )?(\d+) (?!адам|чел|гост|тенге|тг)/)?.[1] ?? 1)
+      if (!Number.isInteger(qty) || qty < 1 || qty > 100) return fail()
+      const pick = paired(
+        [{ exact, qty, dish: a.dish, include: a.include, protein: a.protein }],
+        { ...set, restaurant: v },
+        now
+      )
+      if (!pick || pick.venue !== v || pick.lines.some((x) => item(x.id).conflict)) {
+        const alt = menu
+          .filter(
+            (f) =>
+              f.venue === v &&
+              safe(f, set) &&
+              matches(f, a.dish === 'cake' ? 'cheesecake' : 'dessert') &&
+              !f.conflict
+          )
+          .sort((a, b) => a.price_kzt - b.price_kzt)[0]
+        if (!alt || !isOpen(v, now)) return fail()
+        return answer(
+          l(
+            'В ' + venues[v].name + ' точного совпадения нет. Возможная замена — ',
+            'Мына мейрамханада нақты сәйкестік жоқ. Балама — '
+          ) +
+            alt.name +
+            ' · ' +
+            money(alt.price_kzt) +
+            l(
+              '. Корзину не меняю. Укажите замену в общем запросе.',
+              '. Себет өзгермеді. Жаңа таңдауды бірге жазыңыз.'
+            )
+        )
+      }
+      set.basket.push(...pick.lines)
+    }
+    const gs = groups(set.basket)
+    if (gs.length !== fragments.length) return fail()
+    set.venue = gs.find((g) => venues[g.v].branches.length > 1)?.v ?? gs[0].v
+    const soon = commonSlot(set, now).time
+    if (
+      (set.time !== undefined && set.time > now + 10080) ||
+      commonSlot(set, now, set.time).time !== (set.time ?? now + 60)
+    ) {
+      return answer(
+        l('Вместе можно заказать с ', 'Бірге тапсырыс беруге болады ') +
+          displayTime(soon, now, s.lang === 'kk') +
+          l('. Укажите это время в запросе.', '. Осы уақытты көрсетіңіз.')
+      )
+    }
+    set.step = 'offer'
+    const over = limitWarning(set)
+    set.alternative = !!over
+    return say(
+      set,
+      [
+        l(
+          'Общая корзина. Доставка считается отдельно для каждого ресторана.',
+          'Ортақ себет. Әр мейрамхананың жеткізу ақысы бөлек есептеледі.'
+        ),
+        set.zone ? deliveryText(set) : '',
+        balance(set),
+        over
+          ? l('Сверх бюджета на ', 'Бюджеттен артық ') + money(over)
+          : l('Оформляем?', 'Рәсімдейік пе?'),
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      over
+        ? [
+            l('Согласен на превышение', 'Артық сомаға келісемін'),
+            l('Изменить бюджет', 'Бюджетті өзгерту'),
+          ]
+        : [l('Оформить', 'Рәсімдеу'), l('Новый заказ', 'Жаңа тапсырыс')],
+      show(set.basket)
+    )
+  }
   if (availability && !miss) {
     const options = menu
       .filter(

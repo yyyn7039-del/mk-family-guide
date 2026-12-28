@@ -156,7 +156,7 @@ export function cards(lines: Line[]): Card[] {
     return {
       id,
       qty,
-      name: f.name,
+      name: lines.some((x) => item(x.id).venue !== f.venue) ? f.restaurant + ' · ' + f.name : f.name,
       price: f.price_kzt,
       portion: f.portion,
       spicy: f.hot,
@@ -174,4 +174,11 @@ export function merge(lines: Line[], a: Line) {
 }
 export function covers(lines: Line[]) {
   return lines.reduce((p, l) => p + (item(l.id).groupUnknown ? 0 : item(l.id).serves * l.qty), 0)
+}
+
+export function basketTotal(lines: Line[]) {
+  return [...new Set(lines.map((x) => item(x.id).venue))].reduce(
+    (sum, v) => sum + subtotal(lines.filter((x) => item(x.id).venue === v)),
+    0
+  )
 }

@@ -1,4 +1,5 @@
-import { delivery, money, venues, item, subtotal } from './catalog'
+import { groups, freight } from './grouping'
+import { delivery, money, venues, item, basketTotal as subtotal } from './catalog'
 import { displayTime, shipping } from './clock'
 import type { Lang, State, Line, Pay } from './types'
 export const tr = (lang: Lang) => (ru: string, kk: string, mix?: string) =>
@@ -60,6 +61,28 @@ export function deliveryText(s: State) {
       `Доставка с ${delivery.opens} до ${delivery.closes}. Бесплатно от ${money(delivery.free_from_city_kzt)} по городу и от ${money(delivery.free_from_suburb_kzt)} за городом. Иначе от ${money(delivery.courier_from_kzt)}, уточнит оператор.`,
       `Жеткізу ${delivery.opens}–${delivery.closes}. Қалада ${money(delivery.free_from_city_kzt)}, қала сыртында ${money(delivery.free_from_suburb_kzt)} бастап тегін. Әйтпесе ${money(delivery.courier_from_kzt)} бастап, нақты бағасын оператор айтады.`
     )
+  const grouped = groups(s.basket)
+  if (grouped.length > 1)
+    return [
+      ...grouped.map((g) => {
+        const fee = shipping(subtotal(g.lines), 'delivery', s.zone)
+        return (
+          g.name +
+          ' · ' +
+          money(subtotal(g.lines)) +
+          ' · ' +
+          (fee.free
+            ? t('бесплатно', 'тегін')
+            : t('курьер от ', 'жеткізу ') +
+              money(fee.floor) +
+              t(', до бесплатной ещё ', ', тегін жеткізуге жетпейді ') +
+              money(fee.gap))
+        )
+      }),
+      t('Итого от ', 'Барлығы ') +
+        money(subtotal(s.basket) + freight(s).floor) +
+        t('. Точную цену уточнит оператор.', '. Нақты бағасын оператор айтады.'),
+    ].join('\n')
   const sum = subtotal(s.basket),
     { free, threshold, gap, floor } = shipping(sum, 'delivery', s.zone)
   return free
@@ -72,11 +95,12 @@ export function deliveryText(s: State) {
 export function reviewText(s: State, now: number) {
   const t = tr(s.lang),
     kk = s.lang === 'kk'
-  const v = venues[s.venue!]
+
   return [
     t('Проверьте тестовый заказ', 'Сынақ тапсырысын тексеріңіз'),
-    v.name,
-    describeLines(s.basket),
+    groups(s.basket)
+      .map((g) => g.name + '\n' + describeLines(g.lines))
+      .join('\n'),
     t('Блюда — ', 'Тағамдар — ') + money(subtotal(s.basket)),
     s.mode === 'delivery'
       ? t('Доставка', 'Жеткізу') +
@@ -84,7 +108,11 @@ export function reviewText(s: State, now: number) {
         (s.zone === 'city' ? t('город', 'қала') : t('за город', 'қала сырты')) +
         ' · ' +
         s.address
-      : t('Самовывоз', 'Өзім аламын') + ' · ' + v.branches[s.branch || 0].address,
+      : t('Самовывоз', 'Өзім аламын') +
+        ' · ' +
+        groups(s.basket)
+          .map((g) => venues[g.v].branches[g.v === s.venue ? s.branch || 0 : 0].address)
+          .join(' / '),
     deliveryText(s),
     displayTime(s.time!, now, kk) + ' · ' + payments[s.pay!][kk ? 1 : 0] + t(' (имитация)', ' (сынақ)'),
     s.spice === 'mild' ? t('Без острого, уточнить на кухне.', 'Ащысыз, асүйден нақтылау керек.') : null,

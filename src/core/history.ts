@@ -1,6 +1,7 @@
+import { commonSlot } from './grouping'
 import { initial, type State, type Order, type Reply } from './types'
-import { item, menu, venues, subtotal, money } from './catalog'
-import { localMinute, displayTime, nextSlot, validSlot } from './clock'
+import { item, menu, venues, basketTotal as subtotal, money } from './catalog'
+import { localMinute, displayTime } from './clock'
 import { tr } from './locale'
 import { readCounts, readGeo, readTime } from './numbers'
 import { parseTaste } from './language'
@@ -67,7 +68,9 @@ export function fromHistory(
   const scores = new Map<string, number>()
   for (const o of usable) scores.set(o.restaurant, (scores.get(o.restaurant) || 0) + 1)
   const favorite = [...scores].sort((a, b) => b[1] - a[1])[0][0]
-  const v = venues.findIndex((x) => x.name === (repeat ? last.restaurant : favorite))
+  const selected = (repeat ? last.restaurant : favorite).split(' + ')
+  const branchVenue = venues.findIndex((x) => selected.includes(x.name) && x.branches.length > 1)
+  const v = branchVenue >= 0 ? branchVenue : venues.findIndex((x) => selected.includes(x.name))
   if (v < 0)
     return say(
       s,
@@ -118,8 +121,8 @@ export function fromHistory(
       menu.some(
         (f) =>
           f.id === line.id &&
-          f.venue === v &&
-          f.name === line.name &&
+          selected.includes(f.restaurant) &&
+          (selected.length > 1 ? f.restaurant + ' · ' + f.name : f.name) === line.name &&
           safe(f, { avoid: fresh.avoid, spice: fresh.spice === 'mild' ? 'mild' : undefined })
       )
     )
@@ -144,12 +147,12 @@ export function fromHistory(
   const total = subtotal(fresh.basket)
   const over = limitWarning(fresh)
   fresh.alternative = !!over
-  const future = nextSlot(v, now, fresh.mode).time
+  const future = commonSlot(fresh, now).time
   const notes = [
     l('Повторяю только блюда из заказа №', 'Тек тағамдарды қайталаймын. Тапсырыс №') + last.id + '.',
   ]
   if (
-    (fresh.time !== undefined && !validSlot(v, now, fresh.mode || 'pickup', fresh.time)) ||
+    (fresh.time !== undefined && commonSlot(fresh, now, fresh.time).time !== fresh.time) ||
     (fresh.time === undefined && future > now + 60)
   ) {
     delete fresh.time

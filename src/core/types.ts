@@ -59,6 +59,7 @@ export type State = Filters &
     disallowUpsell?: boolean
     pendingAdd?: Line & { type?: 'select' | 'add' }
     pendingDrink?: Line
+    second?: Line[]
     pendingSwitch?: State
     revision?: number
     order?: string
@@ -109,6 +110,7 @@ export type Ticket = {
 export type Message = {
   text: string
   choices: string[]
+  comparison?: string
   cards?: Card[]
   restaurant?: string
   subtotal?: number

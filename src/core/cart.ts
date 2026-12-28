@@ -1,4 +1,4 @@
-import { menu, item, subtotal, money, merge } from './catalog'
+import { menu, item, basketTotal as subtotal, money, merge } from './catalog'
 import { tr } from './locale'
 import { limitWarning, say, show, dropOffer, escalate } from './checkout'
 import { buttons } from './offer'
@@ -53,16 +53,26 @@ export function changeCart(s: State, a: Action, ms: number, id: string, accept =
     if (!old) return cartView(s, t('Такой позиции в корзине нет.', 'Себетте бұл тағам жоқ.'))
     if (a.type === 'remove' || old.qty <= qty) s.basket = s.basket.filter((l) => l.id !== a.id)
     else old.qty -= qty
+    if (s.basket.length && !s.basket.some((x) => item(x.id).venue === s.venue)) {
+      s.venue = s.restaurant = item(s.basket[0].id).venue
+      delete s.branch
+    }
     dropOffer(s)
     delete s.parts
     return cartView(s, t('Убрал.', 'Алып тастадым.'))
   }
-  if (s.venue !== undefined && s.basket.length && s.venue !== f.venue && a.type !== 'select')
+  if (
+    s.venue !== undefined &&
+    s.basket.length &&
+    s.venue !== f.venue &&
+    !s.basket.some((x) => item(x.id).venue === f.venue) &&
+    a.type !== 'select'
+  )
     return say(
       s,
       t(
-        'В корзине может быть один ресторан. Начать новый заказ?',
-        'Бір тапсырыста бір мейрамхана болуы керек. Жаңа тапсырыс бастаймыз ба?'
+        'Для общей корзины укажите оба блюда и ресторана в одном сообщении. Начать новый заказ?',
+        'Екі тағам мен мейрамхананы бірге жазыңыз. Жаңа тапсырыс бастаймыз ба?'
       ),
       [t('Новый заказ', 'Жаңа тапсырыс'), t('Показать корзину', 'Себетті көрсету')]
     )
@@ -118,8 +128,7 @@ export function changeCart(s: State, a: Action, ms: number, id: string, accept =
   }
   s.basket = lines
   delete s.parts
-  s.venue = f.venue
-  s.restaurant = f.venue
+  if (a.type === 'select' || s.venue === undefined) s.venue = s.restaurant = f.venue
   delete s.pendingAdd
   if (accept && more) s.approvedLimit = (s.budget || 0) + more
   return cartView(s, t('Добавил в корзину.', 'Себетке қостым.'))

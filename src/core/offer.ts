@@ -1,3 +1,4 @@
+import { balance } from './grouping'
 import type { State, Reply, Line } from './types'
 import { paired, type Part } from './pairs'
 import { item, money, venues, delivery, covers } from './catalog'
@@ -329,16 +330,64 @@ export function offer(
     : p.spice === 'mild' || lines.some((l) => item(l.id).hot || item(l.id).risk)
       ? mildText(s, lines)
       : ''
+  let comparison = ''
+  delete s.second
+  if (
+    !issue &&
+    !next &&
+    !miss &&
+    !parts &&
+    !s.exact &&
+    !s.requestedQty &&
+    !s.avoid?.length &&
+    !s.kids &&
+    s.budget !== undefined &&
+    pick.count > 1
+  ) {
+    const alt = recommend({ ...p, restaurant: venue, variation: (p.variation || 0) + 1 }, now)
+    if (
+      alt &&
+      !alt.issue &&
+      !alt.next &&
+      alt.venue === venue &&
+      alt.total <= s.budget &&
+      alt.lines.length <= 3 &&
+      covers(alt.lines) >= pick.count &&
+      alt.lines.every((x) => !item(x.id).conflict && !item(x.id).risk && !item(x.id).hot) &&
+      alt.lines
+        .map((x) => x.id)
+        .sort()
+        .join() !=
+        lines
+          .map((x) => x.id)
+          .sort()
+          .join()
+    ) {
+      s.second = alt.lines
+      comparison =
+        t('Вариант 2', '2-нұсқа') +
+        ' · ' +
+        alt.lines.map((x) => x.qty + ' × ' + item(x.id).name).join(', ') +
+        ' — ' +
+        money(alt.total) +
+        (alt.total === total
+          ? t(' (та же цена)', ' (бағасы бірдей)')
+          : ' (' +
+            (alt.total < total ? t('дешевле на ', 'арзан ') : t('дороже на ', 'қымбат ')) +
+            money(Math.abs(alt.total - total)) +
+            ')')
+    }
+  }
   const question =
     issue === 'budget'
       ? t('Рассмотреть этот вариант сверх бюджета?', 'Бюджеттен асатын нұсқаны қарастырамыз ба?')
       : t('Оформляем?', 'Рәсімдейік пе?', 'Оформляем, жарай ма?')
   return say(
     s,
-    [pre, ...notes, headline, per, info, caution, question].filter(Boolean).join('\n'),
+    [pre, ...notes, headline, per, info, caution, balance(s), question].filter(Boolean).join('\n'),
     issue === 'budget'
       ? [t('Согласен на превышение', 'Артық сомаға келісемін'), t('Изменить бюджет', 'Бюджетті өзгерту')]
-      : buttons(s),
-    { ...show(lines), event }
+      : [...buttons(s), ...(s.second ? [t('Выбрать вариант 2', '2-нұсқаны таңдау')] : [])],
+    { ...show(lines), comparison: comparison || undefined, event }
   )
 }

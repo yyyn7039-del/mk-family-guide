@@ -1,4 +1,13 @@
-import { avoidPatterns, item, menu, menus, delivery, subtotal, venues, type Food } from './catalog'
+import {
+  avoidPatterns,
+  item,
+  menu,
+  menus,
+  delivery,
+  basketTotal as subtotal,
+  venues,
+  type Food,
+} from './catalog'
 import { cuisines, concepts, preferred, ingredients } from './language'
 import { isOpen, nextSlot, validSlot, shipping } from './clock'
 import type { Filters, Geo, Line, State } from './types'

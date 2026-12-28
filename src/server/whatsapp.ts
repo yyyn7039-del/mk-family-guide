@@ -9,11 +9,15 @@ export function asText(msg: Message) {
   if (msg.cards?.length) {
     const question = lines.pop()
     lines.push(
-      '*' + msg.restaurant + '*',
+      (msg.comparison ? (msg.comparison.startsWith('2-') ? '1-нұсқа · ' : 'Вариант 1 · ') : '') +
+        '*' +
+        msg.restaurant +
+        '*',
       ...msg.cards.map(
         (c) => c.name + ' · ' + c.qty + ' × ' + money(c.price) + (c.note ? ' (' + c.note + ')' : '')
       ),
       '*' + money(msg.subtotal!) + '*',
+      ...(msg.comparison ? [msg.comparison] : []),
       question!
     )
   }

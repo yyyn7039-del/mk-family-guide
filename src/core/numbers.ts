@@ -124,7 +124,13 @@ export function language(raw: string, previous: Lang): Lang {
   if (/казакша|на казахском/.test(t)) return 'kk'
   if (/по русски|на русском|орысша/.test(t)) return 'ru'
   const kk = /[әғқңөұүіһ]/i.test(raw) || kkHints.test(t)
-  return kk ? (ruHints.test(t) ? 'mix' : 'kk') : ruHints.test(t) ? 'ru' : previous
+  return kk
+    ? ruHints.test(t.replace(/(^| )бюджет(?= |$)/g, ' '))
+      ? 'mix'
+      : 'kk'
+    : ruHints.test(t)
+      ? 'ru'
+      : previous
 }
 function digitize(s: string) {
   const tokens = s.split(' ')

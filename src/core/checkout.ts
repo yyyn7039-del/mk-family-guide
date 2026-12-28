@@ -1,6 +1,7 @@
+import { commonSlot, freight, label } from './grouping'
 import type { State, Reply, Step, Message, Order, Line, Ticket } from './types'
-import { venues, item, delivery, money, subtotal, cards } from './catalog'
-import { nextSlot, displayTime, validSlot, localMinute, shipping } from './clock'
+import { venues, item, delivery, money, basketTotal as subtotal, cards } from './catalog'
+import { displayTime, localMinute } from './clock'
 import { addresses, payments, deliveryText, reviewText, tr } from './locale'
 import { extraFor } from './recommend'
 export const yesRU = ['Да', 'Нет']
@@ -10,7 +11,7 @@ export function say(s: State, text: string, choices: string[] = [], more: Partia
 export const show = (lines: Line[]) => ({
   cards: cards(lines),
   subtotal: subtotal(lines),
-  restaurant: lines.length ? item(lines[0].id).restaurant : undefined,
+  restaurant: lines.length ? label(lines) : undefined,
 })
 export const consent = (s: State) => (s.lang === 'kk' ? ['Иә', 'Жоқ'] : yesRU)
 export function escalate(
@@ -75,7 +76,7 @@ export function dropOffer(s: State) {
 export function limitWarning(s: State) {
   const total = subtotal(s.basket)
   if (s.budget === undefined) return
-  const floor = shipping(total, s.mode, s.zone).floor
+  const floor = freight(s).floor
   const due = total + (s.budgetAll ? floor : 0)
   if (due <= s.budget || due <= (s.approvedLimit || 0)) return
   return due - s.budget
@@ -95,7 +96,7 @@ export function checkout(s: State, ms: number, id: string, prefix = '', confirm 
     ])
   const v = venues[s.venue],
     sum = subtotal(s.basket)
-  if (s.basket.some((l) => item(l.id).venue !== s.venue || item(l.id).conflict))
+  if (s.basket.some((l) => item(l.id).conflict))
     return escalate(s, 'Сверить меню', t('Нужно проверить позицию.', 'Мәзірді тексеру керек.'), ms, id)
   if (limitWarning(s)) {
     s.alternative = true
@@ -122,8 +123,9 @@ export function checkout(s: State, ms: number, id: string, prefix = '', confirm 
       v.branches.map((b) => b.address)
     )
   if (s.mode === 'delivery' && !s.zone) {
-    const tooSoon = s.time !== undefined && !validSlot(s.venue, now, s.mode, s.time, s.branch)
-    const soon = displayTime(nextSlot(s.venue, now, s.mode, s.branch).time, now, kk)
+    const tooSoon =
+      s.time !== undefined && (s.time > now + 10080 || commonSlot(s, now, s.time).time !== s.time)
+    const soon = displayTime(commonSlot(s, now).time, now, kk)
     const warning = tooSoon
       ? t(
           'К этому времени не успеем. Нужно от 60 минут. Ближайшее время — ' + soon + '.\n',
@@ -144,9 +146,9 @@ export function checkout(s: State, ms: number, id: string, prefix = '', confirm 
     )
   }
   const mode = s.mode
-  const closest = nextSlot(s.venue, now, mode, s.branch)
+  const closest = commonSlot(s, now)
   const stamp = (a: number) => displayTime(a, now, kk)
-  if (s.time !== undefined && !validSlot(s.venue, now, mode, s.time, s.branch)) {
+  if (s.time !== undefined && (s.time > now + 10080 || commonSlot(s, now, s.time).time !== s.time)) {
     delete s.time
     s.suggestion = closest.time
     return ask(
@@ -163,8 +165,8 @@ export function checkout(s: State, ms: number, id: string, prefix = '', confirm 
     if (add) {
       s.extra = add.id
       const amount = sum + add.price_kzt
-      const ship = shipping(amount, s.mode, s.zone),
-        shippingNow = shipping(sum, s.mode, s.zone)
+      const ship = freight(s, [...s.basket, { id: add.id, qty: 1 }]),
+        shippingNow = freight(s)
       const more =
         s.budget === undefined ? 0 : Math.max(0, amount + (s.budgetAll ? ship.floor : 0) - s.budget)
       const free =
@@ -231,11 +233,11 @@ export function checkout(s: State, ms: number, id: string, prefix = '', confirm 
       t('Отменить заказ', 'Тапсырысты тоқтату'),
     ])
   }
-  const { free, floor } = shipping(sum, mode, s.zone)
+  const { free, floor } = freight(s)
   const order: Order = {
     id,
     created: ms,
-    restaurant: v.name,
+    restaurant: label(s.basket),
     lines: cards(s.basket),
     subtotal: sum,
     free,
