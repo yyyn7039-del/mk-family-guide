@@ -182,6 +182,16 @@ export function offer(
     )
   }
   pick ??= recommend(p, now)
+  if (!pick && p.mealDrink)
+    return say(
+      s,
+      t(
+        'Не нашёл блюдо и напиток вместе по этим условиям. Изменим запрос?',
+        'Осы шарттарға сай тағам мен сусынды бірге таба алмадым. Талаптарды өзгертеміз бе?'
+      ),
+      [],
+      { event }
+    )
   if (!pick && p.include?.length) {
     event.missing = true
     delete p.include

@@ -12,6 +12,7 @@ export type Geo = {
   pay?: Pay
 }
 export type Filters = {
+  mealDrink?: { qty: number; cold: boolean }
   people?: number
   budget?: number
   budgetAll?: boolean

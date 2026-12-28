@@ -67,7 +67,23 @@ export function reply(
     /(?:^| )(?:тагам[а-я]*|тамак[а-я]*|ас|бирдене|блюд[а-я]*|еда|еду|поесть|что нибудь|что то)(?: |$)/.test(
       t
     )
+  // Parse a generic drink as a separate component, never as the requested main.
+  const sideDrink = t.match(
+    /(?:^| )(?:(?:и|плюс|жане|мен|пен) )?(?:(\d+|один|два|три|бир|еки|уш) )?((?:холодн[а-я]*|прохладн[а-я]*|салкын|суык) )?(?:напиток|напитка|напитков|сусындар|сусын)(?= |$)/
+  )
+  const foodText = sideDrink ? t.replace(sideDrink[0], ' ').trim() : t
+  const combo =
+    sideDrink &&
+    !input.action &&
+    !stopWords.test(t) &&
+    !allergy.test(t) &&
+    !sensitive(raw) &&
+    !/(?:без|не надо|не нужен|кроме|керек емес) (?:холодн[а-я]* )?напит|сусын керек емес/.test(t) &&
+    /(?:^| )(?:ед[ауые]|блюд[а-я]*|поесть|обед|ужин|тамак[а-я]*|тагам[а-я]*|ас|острое|неострое|ащы|что нибудь|бирдене)(?: |$)/.test(
+      foodText
+    )
   const independent =
+    !!combo ||
     greetingRequest ||
     (mealRequest &&
       /(?:усын|тандап|тауып|аласыз|маган .*?(?:тамак|тагам)|тамак керек|тагам керек|можете предложить|подберите мне)/.test(
@@ -199,7 +215,13 @@ export function reply(
   const before = s.venue
   const current =
     s.basket.length && before !== undefined && s.step !== 'done' ? structuredClone(s) : undefined
-  const result = processTurn(s, input, ms, id, orders, raw, t, now)
+  if (combo && !input.action) {
+    const qty = Number(readCounts(sideDrink[1] || '1').s)
+    if (!Number.isInteger(qty) || qty < 1 || qty > 100)
+      return say(s, l('Сколько напитков нужно?', 'Неше сусын керек?'), [])
+    s.mealDrink = { qty, cold: !!sideDrink[2] }
+  }
+  const result = processTurn(s, input, ms, id, orders, raw, combo ? foodText : t, now)
   if (
     result.state.previousCart &&
     result.state.basket.length &&
@@ -261,7 +283,10 @@ function switchPrompt(current: State, next: State, event?: Reply['message']['eve
     to = venues[target].name
   return say(
     current,
-    partial +
+    (next.mealDrink
+      ? l('Блюдо и напиток из одного ресторана. ', 'Тағам мен сусын бір мейрамханадан. ')
+      : '') +
+      partial +
       warning +
       (before === target
         ? l('Заменить текущую корзину этим вариантом?', 'Себетті осы нұсқаға ауыстырайын ба?')
@@ -1036,6 +1061,7 @@ function processTurn(
     s.basket.length &&
     !another
   if (fullSwitch) {
+    if (!/напит|сусын/.test(norm(raw))) delete s.mealDrink
     delete s.exact
     delete s.dish
     delete s.requestedQty

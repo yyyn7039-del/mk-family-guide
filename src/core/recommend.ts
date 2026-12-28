@@ -250,6 +250,24 @@ export function limitFor(p: Query) {
   return limit
 }
 function plan(v: number, p: Query, cap: number, cheap = false) {
+  if (!p.mealDrink) return planFood(v, p, cap, cheap)
+  const { qty, cold } = p.mealDrink
+  const drink = menus[v]
+    .filter(
+      (f) =>
+        f.kind === 'drink' &&
+        (!cold || f.cat === 'холодные напитки') &&
+        safe(f, { avoid: p.avoid, spice: 'mild' }) &&
+        !/ред булл/.test(f.title)
+    )
+    .sort((a, b) => a.price_kzt - b.price_kzt)[0]
+  if (!drink) return
+  const price = qty * drink.price_kzt
+  const food = planFood(v, p, cap - price, cheap)
+  if (!food || food.lines.some((line) => item(line.id).kind === 'drink')) return
+  return { ...food, total: food.total + price, lines: [...food.lines, { id: drink.id, qty }] }
+}
+function planFood(v: number, p: Query, cap: number, cheap = false) {
   const n = p.people || 1
   if (n < 1 || n > 100) return
   if (p.exact && (p.requestedQty || !p.people)) {

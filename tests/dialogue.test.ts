@@ -416,3 +416,22 @@ test('Сәлеметсіз бе не отменяет явное етсіз', ()
   const r = run('Сәлеметсіз бе маған етсіз тамақ керек бюджет 5 мың теңге')
   expect(r.state.avoid).toContain('meat')
 })
+
+test.each([
+  ['острую еду и один холодный напиток до 5к', 'hot', 1, 5000],
+  ['Ащы тағам және бір салқын сусын 5 мың теңгеге', 'hot', 1, 5000],
+  ['острую еду и два холодных напитка до 7к', 'hot', 2, 7000],
+  ['неострую еду и холодный напиток до 5к', 'mild', 1, 5000],
+  ['Ащы емес тағам және бір суық сусын 5 мың теңгеге', 'mild', 1, 5000],
+] as const)('Раздельная проверка блюда и напитка: %s', (msg, spice, qty, budget) => {
+  const r = run(msg + '|1', time('21:03'))
+  const food = r.state.basket.filter((x) => item(x.id).kind !== 'drink')
+  const drinks = r.state.basket.filter((x) => item(x.id).kind === 'drink')
+  expect(food.length).toBe(1)
+  expect(item(food[0].id).hot).toBe(spice === 'hot')
+  expect(drinks).toHaveLength(1)
+  expect(drinks[0].qty).toBe(qty)
+  expect(item(drinks[0].id).cat).toBe('холодные напитки')
+  expect(item(drinks[0].id).venue).toBe(item(food[0].id).venue)
+  expect(subtotal(r.state.basket)).toBeLessThanOrEqual(budget)
+})

@@ -266,3 +266,17 @@ test('WhatsApp: новый запрос на казахском после пр�
   await event('/1')
   expect(texts[3]).toContain('4 580')
 })
+
+test('WhatsApp: острая еда и один холодный напиток после выбора AFSONA', async () => {
+  const { event, texts } = setup()
+  await event('Плов на двоих до 5000')
+  await event('можете предложить острую еду  и один холодный напиток до 5 к тенге')
+  expect(texts[1]).toContain('На сколько человек')
+  await event('/1')
+  expect(texts[2]).toContain('Шашлык аччик кебаб')
+  expect(texts[2]).toContain('Бонаква б/г')
+  expect(texts[2]).toContain('4 580')
+  expect(texts[2]).not.toContain('Чай облепиховый')
+  await event('/1')
+  expect(texts[3]).toContain('4 580')
+})
