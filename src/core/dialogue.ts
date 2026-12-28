@@ -65,6 +65,13 @@ export function reply(
       /^(нет|нет спасибо|оставить корзину|оставь как есть|не надо|не меняй|жок|себетти калдыру)$/.test(t)
     )
       return cartView(s, l('Корзину не меняю.', 'Себет өзгермейді.'))
+    const correction = readCounts(t).s.match(/^(?:на |для )?([1-9]\d?|100)(?: шт| порций| дана)?$/)
+    if (candidate && correction && candidate.basket.length === 1) {
+      candidate.basket[0].qty = Number(correction[1])
+      candidate.requestedQty = Number(correction[1])
+      delete candidate.approvedLimit
+      return switchPrompt(s, candidate)
+    }
     if (
       candidate &&
       /^(да|да сменить|сменить ресторан|согласен|ок|иа|ия|ауыстыру|иа ауыстыру)$/.test(t)
@@ -118,6 +125,21 @@ export function reply(
         return drinkIntent(s, item(drink.id).title + ' на ' + drink.qty, ms, id) ?? cartView(s)
     }
   }
+  if (
+    !input.action &&
+    !candidate &&
+    s.step === 'offer' &&
+    s.basket.length === 1 &&
+    /^[1-9]\d?$/.test(t)
+  ) {
+    const next = structuredClone(s)
+    next.basket[0].qty = Number(t)
+    next.requestedQty = Number(t)
+    delete next.approvedLimit
+    if (limitWarning(next)) return switchPrompt(s, next)
+    next.alternative = false
+    return cartView(next)
+  }
   const before = s.venue
   const current =
     s.basket.length && before !== undefined && s.step !== 'done' ? structuredClone(s) : undefined
@@ -126,27 +148,45 @@ export function reply(
   if (
     !current ||
     target === undefined ||
-    target === before ||
+    (target === before && !/частичный вариант|Ішінара/.test(result.message.text)) ||
     !result.state.basket.length ||
     result.message.ticket
   )
     return result
+  return switchPrompt(current, result.state, result.message.event)
+}
+function switchPrompt(current: State, next: State, event?: Reply['message']['event']) {
+  const before = current.venue!,
+    target = next.venue!,
+    l = tr(current.lang)
+  const over = limitWarning(next)
+  const partial =
+    event?.missing && next.basket.length === 1 && !over
+      ? l('Набор целиком не найден. ', 'Толық жинақ табылмады. ')
+      : ''
+  const warning = over
+    ? l('Выше бюджета на ' + money(over) + '. ', 'Бюджеттен ' + money(over) + ' артық. ')
+    : ''
   // Keep the current cart authoritative until the guest agrees to replace it.
   current.step = 'offer'
   delete current.pendingAdd
   delete current.extra
-  current.pendingSwitch = result.state
-  result.state.restaurant = target
+  current.pendingSwitch = next
+  next.restaurant = target
   const from = venues[before!].name,
     to = venues[target].name
   return say(
     current,
-    l(
-      `В корзине заказ из ${from}. Заменить его заказом из ${to}? Прежние позиции будут убраны.`,
-      `Себетте ${from} тапсырысы бар. Оны ${to} тапсырысына ауыстырайын ба? Бұрынғы тағамдар алынады.`
-    ),
+    partial +
+      warning +
+      (before === target
+        ? l('Заменить текущую корзину этим вариантом?', 'Себетті осы нұсқаға ауыстырайын ба?')
+        : l(
+            `В корзине заказ из ${from}. Заменить его заказом из ${to}? Прежние позиции будут убраны.`,
+            `Себетте ${from} тапсырысы бар. Оны ${to} тапсырысына ауыстырайын ба? Бұрынғы тағамдар алынады.`
+          )),
     [l('Да, сменить', 'Иә, ауыстыру'), l('Оставить корзину', 'Себетті қалдыру')],
-    { ...show(result.state.basket), event: result.message.event }
+    { ...show(next.basket), event }
   )
 }
 
@@ -278,18 +318,26 @@ function processTurn(
     if (s.basket.length && s.step !== 'offer') return checkout(s, ms, id)
     return s.basket.length ? cartView(s) : greeting(s)
   }
-  if (isMenuRequest.test(t)) {
+  const menuUrl = 'https://yyyn7039-del.github.io/mk-family-guide/#menu'
+  if (
+    isMenuRequest.test(t) ||
+    /^(?:(?:можно|мне|скиньте|скинь|дайте|дай|пришли|ссылку|на|ваше|пожалуйста|полное|покажи|хочу|посмотреть|отправь|отправьте) )*(?:меню|менб|мазирди|мазир)(?: пожалуйста| жибер| жиберинши)?$/.test(
+      t
+    )
+  ) {
     const open = venues.filter((_, i) => isOpen(i, now))
     return answer(
-      open.length
-        ? l('Сейчас открыты ', 'Қазір ашық ') +
+      menuUrl +
+        '\n' +
+        (open.length
+          ? l('Сейчас открыты ', 'Қазір ашық ') +
             open.map((r) => r.name).join(', ') +
             '. ' +
             l('Какую кухню хотите?', 'Қандай асхананы қалайсыз?')
-        : l(
-            'Сейчас все рестораны закрыты. Помогу выбрать на утро.',
-            'Қазір барлық мейрамхана жабық. Таңертеңге таңдайық.'
-          ),
+          : l(
+              'Сейчас все рестораны закрыты. Помогу выбрать на утро.',
+              'Қазір барлық мейрамхана жабық. Таңертеңге таңдайық.'
+            )),
       intro(s.lang)
     )
   }
@@ -349,6 +397,8 @@ function processTurn(
       time +
         restaurant.name +
         ' · ' +
+        menuUrl +
+        '\n' +
         l('Примеры из меню', 'Мәзірден мысалдар') +
         '\n' +
         current +

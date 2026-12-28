@@ -181,7 +181,15 @@ export function Chat({ t, data, entries, send, busy, menu, cart, manager, voice,
                   ) : (
                     <div className={'replyText' + (bot.receipt ? ' success' : '')}>
                       {bot.receipt && <CircleCheck size={19} />}
-                      {glued(bot.text)}
+                      {bot.text.startsWith('https://yyyn7039-del.github.io/mk-family-guide/#menu\n') ? (
+                        <>
+                          <a href="#menu">{bot.text.split('\n')[0]}</a>
+                          <br />
+                          {glued(bot.text.slice(bot.text.indexOf('\n') + 1))}
+                        </>
+                      ) : (
+                        glued(bot.text)
+                      )}
                     </div>
                   )}
                   {bot.receipt && (

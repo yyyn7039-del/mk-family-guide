@@ -45,7 +45,7 @@ function App() {
   const [lang, setLang] = useState(memory.getItem('mk-language') === 'kk' ? 'kk' : 'ru')
   const t: T = (ru, kk) => (lang === 'ru' ? ru : kk)
   const [manager, setManager] = useState(location.hash === '#manager'),
-    [panel, setPanel] = useState<Panel>('none'),
+    [panel, setPanel] = useState<Panel>(location.hash === '#menu' ? 'menu' : 'none'),
     [v, setV] = useState(-1)
   const [data, setData] = useState<Snapshot>(),
     [catalog, setCatalog] = useState<Catalog>(),
@@ -77,7 +77,7 @@ function App() {
       })
       .catch(() => setFatal(true))
     function change() {
-      setPanel('none')
+      setPanel(location.hash === '#menu' ? 'menu' : 'none')
       setManager(location.hash === '#manager')
     }
     function status() {
@@ -121,6 +121,8 @@ function App() {
     memory.setItem('mk-language', lang)
   }, [lang])
   function close() {
+    if (location.hash === '#menu')
+      window.history.replaceState(null, '', location.pathname + location.search)
     setPanel('none')
   }
   function showMenu(i = -1) {

@@ -163,6 +163,18 @@ export function offer(
   let pick = parts && !miss ? paired(parts, p, now) : undefined
   if (parts && !miss && !pick) {
     event.missing = true
+    pick = paired([parts[0]], p, now)
+    if (!pick)
+      return say(
+        s,
+        t(
+          'В одном ресторане такой набор не нашёл. Что оставить?',
+          'Бір мейрамханада мұндай жинақ жоқ. Нені қалдырайық?'
+        ),
+        [],
+        { event }
+      )
+    delete s.parts
     pre = t(
       'Все позиции в одном ресторане не нашёл. Вот частичный вариант.',
       'Бір мейрамханадан барлық тағам табылмады. Ішінара нұсқа ұсынамын.'
