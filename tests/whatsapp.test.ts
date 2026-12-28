@@ -61,6 +61,19 @@ test('WhatsApp asks for the party size and separates a greeting from an existing
   await event('/1')
   expect(texts[6]).not.toMatch(/7 280|AFSONA/)
 })
+test('WhatsApp recognises двойх after a greeting with a previous single portion', async () => {
+  const { event, texts } = setup()
+  await event('Хочу плов до 5к')
+  await event('1')
+  await event('салам')
+  await event('хочу плов на двойх')
+  expect(texts[3]).toContain('2 × 3 390')
+  expect(texts[3]).toContain('6 780')
+  expect(texts[3]).toContain('сверх бюджета')
+  await event('Хочу плов на двойх до 9000')
+  expect(texts[4]).toContain('2 чел.')
+  expect(texts[4]).toContain('7 280')
+})
 test('The exact verified test recipient alone uses the alternate Meta format', async () => {
   const recipients: string[] = []
   const { service, event } = setup([], recipients)
