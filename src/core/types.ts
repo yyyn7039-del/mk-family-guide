@@ -58,6 +58,8 @@ export type State = Filters &
     budgetPerHead?: number
     disallowUpsell?: boolean
     pendingAdd?: Line & { type?: 'select' | 'add' }
+    pendingDrink?: Line
+    pendingSwitch?: State
     revision?: number
     order?: string
     collection?: boolean

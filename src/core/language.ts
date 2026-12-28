@@ -77,6 +77,7 @@ export const concepts: Record<string, [RegExp, RegExp]> = {
   shubat: [/шубат/, /^шубат/],
   kumys: [/к[уы]мыз|кумыс|кымыс/, /^к[уы]мы[зс]/],
   cola: [/(?:^| )кол[аыу]|coca cola|кока|(?:^| )cola/, /кока кола|coca cola/],
+  mojito: [/(?:^| )мохито(?: |$)/, /мохито/],
   limonade: [/лимонад/, /лимонад/],
   juice: [/(?:^| )сок|шырын/, /^сок|фреш/],
   water: [/(?:^| )вод[ауы]|(?:^| )су(?: |$)|бонакв/, /вода|бонаква|боржоми/],
@@ -410,4 +411,8 @@ export function impossible(t: string) {
   if (/шаурм|шаверм|шавух/.test(t)) return 'similar'
 }
 export const venueTitle = (i: number) => venues[i].name
-export const canonical = (raw: string) => norm(raw).replace(/(^| )i(?=[а-я])/g, '$1и')
+export const canonical = (raw: string) =>
+  norm(raw)
+    .replace(/(^| )i(?=[а-я])/g, '$1и')
+    .replace(/(^| )(?:м[ао]х[ие]т[оа]|мохитто|моджито|mojito|mohito)(?= |$)/g, '$1мохито')
+    .replace(/(^| )(?:л[еи]м[ао]на[дт]|лимоннад|лиманд|лимона[дт][аыу])(?= |$)/g, '$1лимонад')

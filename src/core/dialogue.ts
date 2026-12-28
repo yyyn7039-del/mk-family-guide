@@ -1,6 +1,6 @@
 import { initial, type Lang, type ModelHints, type Reply, type State, type Order } from './types'
 import { merge, item, venues, delivery, norm, money, subtotal, menu } from './catalog'
-import { isOpen, localMinute, nextSlot, displayTime, shipping } from './clock'
+import { isOpen, localMinute, nextSlot, displayTime, shipping, validSlot } from './clock'
 import { language, readGeo, readCounts, readTime } from './numbers'
 import {
   allergy,
@@ -13,9 +13,9 @@ import {
 } from './language'
 import { addresses, deliveryText, tr } from './locale'
 import { safe, matches, ranking } from './recommend'
-import { checkout, consent, escalate, say, updateMode } from './checkout'
+import { checkout, consent, escalate, say, updateMode, limitWarning, show } from './checkout'
 import { buttons, offer, mildText } from './offer'
-import { cartIntent, cartView, changeCart, type Action } from './cart'
+import { cartIntent, cartView, changeCart, drinkIntent, type Action } from './cart'
 import { inferLocal } from './classifier'
 import { fromHistory, wantsHistory, wantsRepeat } from './history'
 import { partsFor } from './pairs'
@@ -53,8 +53,113 @@ export function reply(
   const raw = input.text?.trim() || '',
     t = canonical(raw),
     now = localMinute(ms)
-  let s = structuredClone(previous)
+  const s = structuredClone(previous)
   s.lang = input.lang ?? language(raw, s.lang)
+  const l = tr(s.lang)
+  const candidate = s.pendingSwitch
+  const drink = s.pendingDrink
+  delete s.pendingSwitch
+  delete s.pendingDrink
+  if (!input.action && (candidate || drink)) {
+    if (
+      /^(нет|нет спасибо|оставить корзину|оставь как есть|не надо|не меняй|жок|себетти калдыру)$/.test(t)
+    )
+      return cartView(s, l('Корзину не меняю.', 'Себет өзгермейді.'))
+    if (
+      candidate &&
+      /^(да|да сменить|сменить ресторан|согласен|ок|иа|ия|ауыстыру|иа ауыстыру)$/.test(t)
+    ) {
+      const v = candidate.venue!
+      if (
+        !validSlot(
+          v,
+          now,
+          candidate.mode || 'pickup',
+          candidate.time ?? now + delivery.min_minutes,
+          candidate.branch
+        )
+      )
+        return cartView(
+          s,
+          l(
+            'К этому времени новый ресторан не успеет. Корзину сохранил.',
+            'Жаңа мейрамхана үлгермейді. Себет сақталды.'
+          )
+        )
+      candidate.lang = s.lang
+      const over = limitWarning(candidate)
+      if (over) {
+        candidate.alternative = true
+        return say(
+          candidate,
+          l(
+            `Выше бюджета на ${money(over)}. Согласны на превышение?`,
+            `Бюджеттен ${money(over)} артық. Келісесіз бе?`
+          ),
+          [
+            l('Согласен на превышение', 'Артық сомаға келісемін'),
+            l('Изменить бюджет', 'Бюджетті өзгерту'),
+          ],
+          show(candidate.basket)
+        )
+      }
+      return cartView(candidate)
+    }
+    if (drink) {
+      if (/^(?:одну на всех|на всех одну|одну на четверых|биреуин|барине биреу)$/.test(t))
+        return changeCart(s, { type: 'add', id: drink.id, qty: 1 }, ms, id)
+      if (
+        /^(?:по одной|по одному|по одной каждому|каждому по одной|каждому|ар адамга биреуден)$/.test(t)
+      )
+        return changeCart(s, { type: 'add', id: drink.id, qty: drink.qty }, ms, id)
+      const qty = readCounts(t).s.match(/^(\d{1,3})(?: л| литр[а-я]*| шт| порци[а-я]*| дана| на всех)?$/)
+      if (qty) return changeCart(s, { type: 'add', id: drink.id, qty: Number(qty[1]) }, ms, id)
+      if (/^(да|иа|ия)$/.test(t))
+        return drinkIntent(s, item(drink.id).title + ' на ' + drink.qty, ms, id) ?? cartView(s)
+    }
+  }
+  const before = s.venue
+  const current =
+    s.basket.length && before !== undefined && s.step !== 'done' ? structuredClone(s) : undefined
+  const result = processTurn(s, input, ms, id, orders, raw, t, now)
+  const target = result.state.venue
+  if (
+    !current ||
+    target === undefined ||
+    target === before ||
+    !result.state.basket.length ||
+    result.message.ticket
+  )
+    return result
+  // Keep the current cart authoritative until the guest agrees to replace it.
+  current.step = 'offer'
+  delete current.pendingAdd
+  delete current.extra
+  current.pendingSwitch = result.state
+  result.state.restaurant = target
+  const from = venues[before!].name,
+    to = venues[target].name
+  return say(
+    current,
+    l(
+      `В корзине заказ из ${from}. Заменить его заказом из ${to}? Прежние позиции будут убраны.`,
+      `Себетте ${from} тапсырысы бар. Оны ${to} тапсырысына ауыстырайын ба? Бұрынғы тағамдар алынады.`
+    ),
+    [l('Да, сменить', 'Иә, ауыстыру'), l('Оставить корзину', 'Себетті қалдыру')],
+    { ...show(result.state.basket), event: result.message.event }
+  )
+}
+
+function processTurn(
+  s: State,
+  input: Input,
+  ms: number,
+  id: string,
+  orders: Order[],
+  raw: string,
+  t: string,
+  now: number
+): Reply {
   const l = tr(s.lang)
   const answer = (msg: string, options: string[] = []) => say(s, msg, options)
   const reset = () => initial(s.lang)
@@ -370,6 +475,10 @@ export function reply(
   )
     return answer(mildText(s, s.basket), buttons(s))
   if (s.basket.length && !impossible(t)) {
+    if (!isQuestion.test(t)) {
+      const drink = drinkIntent(s, t, ms, id)
+      if (drink) return drink
+    }
     const edit = cartIntent(s, t, ms, id)
     if (edit) return edit
   }
@@ -478,6 +587,14 @@ export function reply(
       : {}
   const hints = { ...local, ...input.hints }
   const p = parseTaste(t, hints)
+  if (
+    s.basket.length &&
+    s.venue !== undefined &&
+    p.restaurant === undefined &&
+    (p.dish || p.exact) &&
+    !changeVenue
+  )
+    p.restaurant = s.venue
   if (literal) {
     delete p.protein
     p.include = []

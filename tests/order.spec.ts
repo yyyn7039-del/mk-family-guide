@@ -25,6 +25,21 @@ const choose = async (page: Page, text: string) => {
 const snap = async (page: Page, file: string) => {
   await page.screenshot({ path: 'test-results/' + file + '.png' })
 }
+test('Лимонад и смена ресторана требуют согласия при заказе из AFSONA', async ({ page }) => {
+  await start(page, 1366)
+  await send(page, 'Хочу плов на двоих до 9000')
+  await send(page, 'лимонад махито на 4')
+  await expect(page.locator('.answer').last()).toContainText('Лимонад мохито')
+  await choose(page, '1 порция')
+  await expect(page.locator('.answer').last()).toContainText('10 030')
+  await choose(page, 'Нет')
+  await send(page, 'Хочу донер')
+  await expect(page.locator('.answer').last()).toContainText('Заменить')
+  await choose(page, 'Оставить корзину')
+  const retained = page.locator('.answer').last().locator('.basketCard')
+  await expect(retained).toContainText('AFSONA')
+  await expect(retained).toContainText('7 280')
+})
 for (const width of [1366, 390]) {
   test('Заказ, панель, статусы и аналитика ' + width, async ({ page }) => {
     await start(page, width)

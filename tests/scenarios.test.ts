@@ -70,8 +70,14 @@ describe('Дети, предпочтения и группы', () => {
     expect(covers(s.basket)).toBe(s.people)
     expect(s.basket.every((x) => safe(item(x.id), { spice: 'mild' }))).toBe(true)
   })
-  test('Смена бюджета не оставляет старый набор', () => {
-    const r = ask('тамак керек|2|до 3000')
+  test('Снижение бюджета со сменой ресторана требует согласия', () => {
+    const original = ask('тамак керек|2')
+    const proposal = ask('тамак керек|2|до 3000')
+    expect(proposal.state.basket).toEqual(original.state.basket)
+    expect(proposal.message.subtotal).toBeLessThanOrEqual(3000)
+    expect(proposal.state.pendingSwitch?.venue).not.toBe(original.state.venue)
+    const r = ask('тамак керек|2|до 3000|Да, сменить')
+    expect(r.state.venue).toBe(proposal.state.pendingSwitch?.venue)
     expect(covers(r.state.basket)).toBe(2)
     expect(subtotal(r.state.basket)).toBeLessThanOrEqual(3000)
   })

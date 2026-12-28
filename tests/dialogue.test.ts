@@ -22,6 +22,37 @@ const asian = 'Сәлем! Хочу что-нибудь азиатское, на
 const journey =
   asian + '|А без острого?|Ок, доставка к 19:00|город|Нет, спасибо|Демо, дом 1|Картой|Подтверждаю заказ'
 describe('Свободный диалог', () => {
+  test.each(['махито', 'мохито', 'мохитто', 'mojito', 'мохета'])(
+    'Напиток %s в своём ресторане',
+    (name) => {
+      const r = run('Хочу плов на двоих до 9000|лимонад ' + name + ' на 4')
+      expect(r.state.pendingDrink).toEqual({ id: 'MK373', qty: 4 })
+      expect(r.state.venue).toBe(4)
+      expect(subtotal(r.state.basket)).toBe(7280)
+    }
+  )
+  test('Отказ от другого ресторана сохраняет плов, а согласие заменяет корзину', () => {
+    const order = 'Хочу плов на двоих до 9000'
+    const base = run(order).state
+    const suggestion = run('хочу донер', ms, base)
+    expect(suggestion.state.venue).toBe(4)
+    expect(suggestion.state.basket).toEqual(base.basket)
+    expect(suggestion.state.pendingSwitch?.venue).toBe(0)
+    const decline = run('нет', ms, suggestion.state)
+    expect(decline.state.basket).toEqual(base.basket)
+    expect(decline.state.pendingSwitch).toBeUndefined()
+    const accept = run('да', ms, suggestion.state)
+    expect(accept.state.venue).toBe(0)
+    expect(accept.state.basket.every((line) => item(line.id).venue === 0)).toBe(true)
+    expect(run('да', time('23:55'), suggestion.state).state.basket).toEqual(base.basket)
+  })
+  test('Смена через карточку меню тоже требует подтверждения', () => {
+    const base = run('Хочу плов на двоих до 9000').state
+    const candidate = reply(base, { action: { type: 'select', id: 'MK023' } }, ms)
+    expect(candidate.state.basket).toEqual(base.basket)
+    expect(candidate.state.pendingSwitch?.venue).toBe(0)
+    expect(run('Оставить корзину', ms, candidate.state).state.basket).toEqual(base.basket)
+  })
   test.each(['на двоих до 9000', 'нас 2 до 9к', 'екі адамға 9000 теңгеге', 'еки адамга 9000'])(
     'Плов из старой корзины пересчитывается на двоих — %s',
     (text) => {

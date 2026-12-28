@@ -124,6 +124,80 @@ export function changeCart(s: State, a: Action, ms: number, id: string, accept =
   if (accept && more) s.approvedLimit = (s.budget || 0) + more
   return cartView(s, t('Добавил в корзину.', 'Себетке қостым.'))
 }
+export function drinkIntent(s: State, text: string, ms: number, id: string): Reply | undefined {
+  const t = tr(s.lang)
+  if (/^(?:хочу )?еще что (?:то|нибудь)(?: на .+)?$/.test(text))
+    return say(
+      s,
+      t(
+        'Что добавить к заказу — напиток, салат или десерт?',
+        'Тапсырысқа не қосайық — сусын, салат немесе десерт?'
+      )
+    )
+  if (
+    !/лимонад|мохито/.test(text) ||
+    /убер|удал|исключ|отмен|без |не добав|алып таста|замени|вместо|другой ресторан/.test(text)
+  )
+    return
+  const p = parseTaste(text)
+  if (
+    (p.restaurant !== undefined && p.restaurant !== s.venue) ||
+    p.avoid.length ||
+    !['mojito', 'limonade'].includes(p.dish || '')
+  )
+    return
+  const drinks = menu.filter(
+    (f) =>
+      f.venue === s.venue &&
+      f.kind === 'drink' &&
+      matches(f, p.dish!) &&
+      safe(f, { avoid: s.avoid, spice: s.spice === 'mild' ? 'mild' : undefined })
+  )
+  const selected = p.exact && item(p.exact)
+  const f =
+    drinks.find((f) => selected && f.title === selected.title) ??
+    (p.dish === 'mojito' && (!selected || selected.title === 'мохито')
+      ? drinks.find((f) => f.title === 'лимонад мохито')
+      : undefined)
+  if (!f) {
+    if (!drinks.length || selected) return
+    return say(
+      s,
+      t('Какой напиток добавить?', 'Қай сусынды қосайын?'),
+      drinks.slice(0, 3).map((d) => t('Добавь ', 'Қосшы ') + d.name)
+    )
+  }
+  const n = readCounts(text)
+  const units = n.s.match(/(?:^| )(\d{1,3}) (?:лимонад|мохито|шт|порц|дана)/)
+  const qty = units ? Number(units[1]) : n.qty
+  if (qty !== undefined || !n.people || n.people === 1)
+    return changeCart(s, { type: 'add', id: f.id, qty: qty ?? 1 }, ms, id)
+  if (n.people > 100) return say(s, t('Укажите от 1 до 100 порций.', '1–100 порция таңдаңыз.'))
+  const count = n.people
+  s.step = 'offer'
+  delete s.extra
+  s.pendingDrink = { id: f.id, qty: count }
+  const price = money(f.price_kzt)
+  const base = subtotal(s.basket)
+  const one = money(base + f.price_kzt)
+  const total = money(base + count * f.price_kzt)
+  const warning = limitWarning({ ...s, basket: merge(s.basket, { id: f.id, qty: 1 }) })
+    ? t('Оба варианта выше бюджета.', 'Екі нұсқа да бюджеттен асады.')
+    : ''
+  return say(
+    s,
+    `${f.restaurant} · ${f.name} (${f.portion}) — ${price}.\n` +
+      t(
+        `С одной порцией заказ выйдет на ${one}, с ${count} — на ${total}. ${warning}\nОдну на всех или по одной каждому?`,
+        `Бір порциямен тапсырыс ${one}, ${count} порциямен ${total} болады. ${warning}\nБәріне бір порция ма, әлде әр адамға біреуден бе?`
+      ),
+    [
+      t('1 порция', '1 дана'),
+      t(`${count} шт`, `${count} дана`),
+      t('Оставить корзину', 'Себетті қалдыру'),
+    ]
+  )
+}
 export function cartIntent(s: State, text: string, ms: number, id: string): Reply | undefined {
   const t = tr(s.lang)
   const remove = /(?:убер|убрат|удал|исключи|отмени|алып таста|ошир|алмастыр)/.test(text)

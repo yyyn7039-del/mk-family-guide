@@ -22,7 +22,7 @@ export function viewState(s: State) {
     order: s.order,
     alternative: s.alternative,
     declined: s.declined,
-    waitingApproval: !!s.pendingAdd,
+    waitingApproval: !!(s.pendingAdd || s.pendingDrink || s.pendingSwitch),
   }
 }
 export function view(d: Demo) {
