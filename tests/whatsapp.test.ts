@@ -223,20 +223,33 @@ test('Numbered choices use a slash so guest counts stay unambiguous', async () =
   expect(texts[1]).toMatch(/получить заказ/)
 })
 
-test('Общий запрос с бюджетом после плова сохраняет число гостей, но не блюдо', async () => {
+test.each([
+  'дай мне блюда до 5к',
+  'предложи что небудь до 5к',
+  'предложи что-нибудь до 5к',
+  'посоветуй чтонить до5к',
+  'дай мне блюда до5к',
+  'что нибудь до 5000',
+  'предложи чтонибудь до 5к',
+  'что то до 5к',
+  'маган бирдене 5000 тенгеге',
+])('Новый подбор после плова: %s', async (request) => {
   const { event, texts } = setup()
   await event('Хочу плов на двоих до 9000')
   await event('А до 5к?')
   expect(texts[1]).toContain('6 780')
-  await event('дай мне блюда до 5к')
+  await event(request)
   expect(texts[2]).toContain('4 580')
-  expect(texts[2]).toContain('Да, сменить')
+  expect(texts[2]).toMatch(/Да, сменить|Иә, ауыстыру/)
   expect(texts[2]).not.toMatch(/6 780|Согласен на превышение/)
   await event('Да, сменить')
   expect(texts[3]).toContain('4 580')
 })
-test('В новом чате короткий бюджетный запрос уточняет число гостей', async () => {
-  const { event, texts } = setup()
-  await event('дай мне блюда до 5к')
-  expect(texts[0]).toContain('На сколько человек')
-})
+test.each(['дай мне блюда до 5к', 'предложи что небудь до 5к', 'дай мне блюда до5к'])(
+  'В новом чате уточняем число гостей: %s',
+  async (request) => {
+    const { event, texts } = setup()
+    await event(request)
+    expect(texts[0]).toContain('На сколько человек')
+  }
+)

@@ -182,6 +182,7 @@ export function numbers(raw: string) {
     .replace(/(\d{4,6}) ([1-9]00)(?= |$)/g, (_, a, b) => String(+a + +b))
 }
 export function readCounts(raw: string, waiting?: string, knownPeople?: number) {
+  raw = raw.replace(/(^|[^\p{L}])до(?=\d)/giu, '$1до ')
   // Correct only whole guest-count words before both word and digit parsing.
   raw = raw.replace(/(^|[^\p{L}])(дво|тро)йх(?!\p{L})/giu, '$1$2их')
   const t = norm(raw),

@@ -415,6 +415,8 @@ export function impossible(t: string) {
 export const venueTitle = (i: number) => venues[i].name
 export const canonical = (raw: string) =>
   norm(raw)
+    .replace(/(^| )(?:что|че|чего) ?(?:н[ие]бу[дт]ь?|н[ие]ть?|ниб)(?= |$)/g, '$1что нибудь')
+    .replace(/(^| )чтото(?= |$)/g, '$1что то')
     .replace(/клас{1,2}[ст]?ческ(ий|ие|их)/g, 'классическ$1')
     .replace(/(^| )i(?=[а-я])/g, '$1и')
     .replace(/(^| )(?:м[ао]х[ие]т[оа]|мохитто|моджито|mojito|mohito)(?= |$)/g, '$1мохито')
