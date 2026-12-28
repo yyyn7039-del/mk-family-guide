@@ -961,8 +961,10 @@ function processTurn(
     !p.exact &&
     !p.cuisine &&
     p.restaurant === undefined &&
-    /(?:^| )(?:блюда|блюдо|блюд|еду|поесть|покушать|что нибудь|тамак|тагамдар)(?: |$)/.test(t) &&
-    (changeVenue || (counts.budget !== undefined && counts.people !== undefined))
+    /(?:^| )(?:блюда|блюдо|блюд|еду|еда|поесть|покушать|что нибудь|что то|обед|ужин|тамак|тагамдар)(?: |$)/.test(
+      t
+    ) &&
+    (changeVenue || counts.budget !== undefined)
   if (broadMeal) {
     delete s.dish
     delete s.exact
@@ -973,7 +975,8 @@ function processTurn(
     delete s.mood
     delete s.protein
     delete s.variation
-    if (!changeVenue && s.restaurant === undefined) delete s.branch
+    delete s.restaurant
+    delete s.branch
   }
   const fullSwitch =
     (p.dish || p.exact || p.cuisine || p.restaurant !== undefined || p.mood) &&

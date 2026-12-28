@@ -222,3 +222,21 @@ test('Numbered choices use a slash so guest counts stay unambiguous', async () =
   await event('/1')
   expect(texts[1]).toMatch(/получить заказ/)
 })
+
+test('Общий запрос с бюджетом после плова сохраняет число гостей, но не блюдо', async () => {
+  const { event, texts } = setup()
+  await event('Хочу плов на двоих до 9000')
+  await event('А до 5к?')
+  expect(texts[1]).toContain('6 780')
+  await event('дай мне блюда до 5к')
+  expect(texts[2]).toContain('4 580')
+  expect(texts[2]).toContain('Да, сменить')
+  expect(texts[2]).not.toMatch(/6 780|Согласен на превышение/)
+  await event('Да, сменить')
+  expect(texts[3]).toContain('4 580')
+})
+test('В новом чате короткий бюджетный запрос уточняет число гостей', async () => {
+  const { event, texts } = setup()
+  await event('дай мне блюда до 5к')
+  expect(texts[0]).toContain('На сколько человек')
+})
