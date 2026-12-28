@@ -60,6 +60,7 @@ export type State = Filters &
     pendingAdd?: Line & { type?: 'select' | 'add' }
     pendingDrink?: Line
     second?: Line[]
+    previousCart?: State
     pendingSwitch?: State
     revision?: number
     order?: string

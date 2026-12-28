@@ -284,7 +284,7 @@ const avoid: Record<string, RegExp> = {
   fish: /рыб|балык|морепр|кревет/,
   gluten: /глютен|пшениц/,
   egg: /яйц|жумыртка/,
-  meat: /мяс|етсиз|ет кос/,
+  meat: /мяс|(?:^| )етсиз(?: |$)|ет кос/,
   pork: /свинин|шошка/,
   chicken: /куриц|тауык/,
   beef: /говяд|сиыр/,
@@ -415,6 +415,7 @@ export function impossible(t: string) {
 export const venueTitle = (i: number) => venues[i].name
 export const canonical = (raw: string) =>
   norm(raw)
+    .replace(/(^| )(?:ашшы|ашы|ачы|ашши|ащи)(?= |$)/g, '$1ащы')
     .replace(/(^| )(?:что|че|чего) ?(?:н[ие]бу[дт]ь?|н[ие]ть?|ниб)(?= |$)/g, '$1что нибудь')
     .replace(/(^| )чтото(?= |$)/g, '$1что то')
     .replace(/клас{1,2}[ст]?ческ(ий|ие|их)/g, 'классическ$1')

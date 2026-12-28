@@ -55,9 +55,51 @@ export function reply(
   const raw = input.text?.trim() || '',
     t = canonical(raw),
     now = localMinute(ms)
-  const s = structuredClone(previous)
+  let s = structuredClone(previous)
   s.lang = input.lang ?? language(raw, s.lang)
   const l = tr(s.lang)
+  // A standalone new request must not silently inherit a party size or checkout details.
+  const greetingRequest =
+    /^(?:салем[а-я]*|салам[а-я]*|здравств[а-я]*|привет|добрый (?:вечер|день|утро)|доброе утро)(?: |$)/.test(
+      t
+    )
+  const mealRequest =
+    /(?:^| )(?:тагам[а-я]*|тамак[а-я]*|ас|бирдене|блюд[а-я]*|еда|еду|поесть|что нибудь|что то)(?: |$)/.test(
+      t
+    )
+  const independent =
+    greetingRequest ||
+    (mealRequest &&
+      /(?:усын|тандап|тауып|аласыз|маган .*?(?:тамак|тагам)|тамак керек|тагам керек|можете предложить|подберите мне)/.test(
+        t
+      ))
+  if (
+    !input.action &&
+    independent &&
+    readCounts(raw).budget !== undefined &&
+    !orderChange.test(t) &&
+    !stopWords.test(t) &&
+    !sensitive(raw) &&
+    !allergy.test(t) &&
+    !/как в прошл|откен жол|добав|косып|себет|корзин/.test(t) &&
+    s.step !== 'help'
+  ) {
+    const old = s.previousCart ?? (s.basket.length && s.step !== 'done' ? s : undefined)
+    s = initial(s.lang)
+    if (old) {
+      delete old.pendingSwitch
+      delete old.pendingDrink
+      delete old.pendingAdd
+      delete old.second
+      s.previousCart = old
+    }
+  }
+  if (
+    s.previousCart &&
+    !input.action &&
+    /^(?:корзина|показать корзину|себет|себетти корсету|оставить корзину|себетти калдыру)$/.test(t)
+  )
+    return cartView(s.previousCart)
   const candidate = s.pendingSwitch
   const drink = s.pendingDrink
   const second = s.second
@@ -158,6 +200,17 @@ export function reply(
   const current =
     s.basket.length && before !== undefined && s.step !== 'done' ? structuredClone(s) : undefined
   const result = processTurn(s, input, ms, id, orders, raw, t, now)
+  if (
+    result.state.previousCart &&
+    result.state.basket.length &&
+    result.state.venue !== undefined &&
+    !result.message.ticket
+  ) {
+    const old = result.state.previousCart
+    delete result.state.previousCart
+    old.lang = result.state.lang
+    return switchPrompt(old, result.state, result.message.event)
+  }
   const target = result.state.venue
   if (
     !current ||
@@ -961,7 +1014,7 @@ function processTurn(
     !p.exact &&
     !p.cuisine &&
     p.restaurant === undefined &&
-    /(?:^| )(?:блюда|блюдо|блюд|еду|еда|поесть|покушать|что нибудь|что то|обед|ужин|тамак|тагамдар|бирдене|предложи|посоветуй|подбери)(?: |$)/.test(
+    /(?:^| )(?:блюда|блюдо|блюд|еду|еда|поесть|покушать|что нибудь|что то|обед|ужин|тамак[а-я]*|тагам[а-я]*|бирдене|предложи|посоветуй|подбери)(?: |$)/.test(
       t
     ) &&
     (changeVenue || counts.budget !== undefined)

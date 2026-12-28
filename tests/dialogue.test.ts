@@ -375,3 +375,44 @@ test.each([
   expect(r.state.people).toBe(2)
   if (/еще|ещё|тагы/.test(text)) expect(r.message.text).not.toContain('AFSONA')
 })
+
+const newMeals = [
+  'Сәлеметсізбе маған ашшы емес тағамдарды ұсына аласызба бюджет 5 мың тенге',
+  'Сәлеметсіз бе, маған ащы емес тағамдарды ұсына аласыз ба? Бюджет 5 мың теңге',
+  'салем маган ашы емес тамак 5 мын тенгеге',
+  'маган 5 мын тенгеге ашшы емес тагам керек',
+  'Маған ащы емес тағам 5000 теңгеге',
+  'Здравствуйте, подберите мне неострые блюда до 5к',
+  'Сәлем! Хочу что-нибудь без острого до 5000',
+]
+for (const prev of [
+  '',
+  'Хочу плов на двоих до 9000|А до 5к?',
+  'Азиатское на троих до 15000|Самовывоз',
+  'Донер на четверых до 15000',
+]) {
+  test.each(newMeals)('Независимый запрос после ' + prev + ' : %s', (q) => {
+    const start = prev ? run(prev, time('20:22')).state : initial()
+    const first = run(q, time('20:22'), start)
+    expect(first.state.step).toBe('people')
+    expect(first.state.people).toBeUndefined()
+    expect(first.state.budget).toBe(5000)
+    expect(first.state.spice).toBe('mild')
+    expect(first.state.avoid ?? []).not.toContain('meat')
+    expect(first.message.text).not.toMatch(/жеткіліксіз|6 780/)
+    for (const n of ['1', '2', 'екі адамға', 'на двоих']) {
+      const next = run(n, time('20:22'), first.state).state
+      const offer = next.pendingSwitch ?? next
+      expect(offer.people).toBe(n === '1' ? 1 : 2)
+      expect(offer.spice).toBe('mild')
+      expect(offer.basket.length).toBeGreaterThan(0)
+      expect(subtotal(offer.basket)).toBeLessThanOrEqual(5000)
+      expect(offer.basket.every((line) => !item(line.id).hot)).toBe(true)
+      if (start.basket.length) expect(next.basket).toEqual(start.basket)
+    }
+  })
+}
+test('Сәлеметсіз бе не отменяет явное етсіз', () => {
+  const r = run('Сәлеметсіз бе маған етсіз тамақ керек бюджет 5 мың теңге')
+  expect(r.state.avoid).toContain('meat')
+})

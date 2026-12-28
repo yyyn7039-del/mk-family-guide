@@ -253,3 +253,16 @@ test.each(['дай мне блюда до 5к', 'предложи что неб�
     expect(texts[0]).toContain('На сколько человек')
   }
 )
+
+test('WhatsApp: новый запрос на казахском после превышения бюджета', async () => {
+  const { event, texts } = setup()
+  await event('Плов на двоих до 5000')
+  await event('Сәлеметсізбе маған ашшы емес тағамдарды ұсына аласызба бюджет 5 мың тенге')
+  expect(texts[1]).toContain('Неше адамға')
+  expect(texts[1]).not.toContain('6 780')
+  await event('/2')
+  expect(texts[2]).toContain('4 580')
+  expect(texts[2]).toContain('Иә, ауыстыру')
+  await event('/1')
+  expect(texts[3]).toContain('4 580')
+})
