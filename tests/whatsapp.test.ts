@@ -42,6 +42,25 @@ function setup(errors: number[] = [], recipients?: string[]) {
   }
   return { service, event, texts }
 }
+test('WhatsApp asks for the party size and separates a greeting from an existing cart', async () => {
+  const { event, texts } = setup()
+  await event('Хочу плов до 5к')
+  expect(texts[0]).toContain('На сколько человек')
+  await event('/1')
+  expect(texts[1]).toContain('3 390')
+  await event('Салам')
+  expect(texts[2]).toContain('/1 Новый заказ')
+  expect(texts[2]).not.toMatch(/3 390|Оформляем/)
+  await event('/2')
+  expect(texts[3]).toContain('3 390')
+  await event('Хочу плов на двоих до 9000')
+  expect(texts[4]).toContain('2 чел.')
+  expect(texts[4]).toContain('7 280')
+  expect(texts[4].match(/Плов .*1 ×/g)).toHaveLength(2)
+  await event('Сәлем')
+  await event('/1')
+  expect(texts[6]).not.toMatch(/7 280|AFSONA/)
+})
 test('The exact verified test recipient alone uses the alternate Meta format', async () => {
   const recipients: string[] = []
   const { service, event } = setup([], recipients)

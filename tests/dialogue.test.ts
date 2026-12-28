@@ -22,6 +22,27 @@ const asian = 'Сәлем! Хочу что-нибудь азиатское, на
 const journey =
   asian + '|А без острого?|Ок, доставка к 19:00|город|Нет, спасибо|Демо, дом 1|Картой|Подтверждаю заказ'
 describe('Свободный диалог', () => {
+  test.each(['на двоих до 9000', 'нас 2 до 9к', 'екі адамға 9000 теңгеге', 'еки адамга 9000'])(
+    'Плов из старой корзины пересчитывается на двоих — %s',
+    (text) => {
+      const old = run('Хочу плов до 5к|1', time('01:18')).state
+      const result = run('Салам|' + text, time('14:20'), old)
+      expect(result.state.people).toBe(2)
+      expect(covers(result.state.basket)).toBe(2)
+      expect(result.message.subtotal).toBe(7280)
+    }
+  )
+  test('Недостаточный бюджет на двоих не превращается в заказ на одного', () => {
+    const result = run('Хочу плов до 5к|двое')
+    expect(covers(result.state.basket)).toBe(2)
+    expect(result.state.alternative).toBe(true)
+    expect(result.message.text).toContain('сверх бюджета')
+  })
+  test('Приветствие прерывает подтверждение старого заказа', () => {
+    const result = run(journey.split('|').slice(0, -1).join('|') + '|Салам|да')
+    expect(result.message.receipt).toBeUndefined()
+    expect(result.state.step).not.toBe('done')
+  })
   test.each(['саламалейкум', 'Салам алейкум!', 'Ассалам алейкум'])(
     'Приветствие %s не создаёт заказ',
     (text) => {

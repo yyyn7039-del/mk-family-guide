@@ -62,7 +62,8 @@ export function offer(
       id
     )
   }
-  if (!force && !s.people && !s.requestedQty && !s.exact && !s.dish && !miss) {
+  const budgetForDish = s.dish && s.budget !== undefined && !parts?.length && !s.basket.length
+  if (((!force && !s.dish) || budgetForDish) && !s.people && !s.requestedQty && !s.exact && !miss) {
     s.step = 'people'
     return say(
       s,
