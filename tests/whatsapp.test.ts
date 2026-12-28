@@ -95,6 +95,23 @@ test('AFSONA keeps both pilafs until the guest agrees to the drink quantity and 
   expect(texts[7]).toContain('Плов праздничный')
   expect(texts[7]).toContain('10 030')
 })
+test('WhatsApp: запросы гостя на 6375 без замены точного вкуса ассортиментом', async () => {
+  const { event, texts } = setup()
+  for (const text of [
+    'новый заказ',
+    'есть хачапури у вас',
+    'а есть манты на 10',
+    'манты с мясом на 10',
+    'можно махито для 5',
+    'махито классический для 5',
+  ])
+    await event(text)
+  expect(texts[1]).toContain('Хачапури по-аджарски — 2 690 ₸')
+  expect(texts[3]).toContain('Манты с мясом · 10 × 2 490 ₸')
+  expect(texts[5]).toContain('Мохито классический · 5 × 1 690 ₸')
+  expect(texts[5]).toContain('33 350 ₸')
+  expect(texts[5]).not.toMatch(/киви|микс|ягодный|тыквой/i)
+})
 test('The exact verified test recipient alone uses the alternate Meta format', async () => {
   const recipients: string[] = []
   const { service, event } = setup([], recipients)

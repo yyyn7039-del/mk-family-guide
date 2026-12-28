@@ -40,6 +40,18 @@ test('Лимонад и смена ресторана требуют согла�
   await expect(retained).toContainText('AFSONA')
   await expect(retained).toContainText('7 280')
 })
+test('Хачапури в меню и точные позиции в заказе на компанию', async ({ page }) => {
+  await start(page, 390)
+  await send(page, 'есть хачапури у вас')
+  await expect(page.locator('.answer').last()).toContainText('Хачапури по-аджарски — 2 690')
+  await send(page, 'манты с мясом на 10')
+  await expect(page.locator('.answer').last()).toContainText('24 900')
+  await send(page, 'махито классический для 5')
+  const basket = page.locator('.answer').last().locator('.basketCard')
+  await expect(basket).toContainText('33 350')
+  await expect(basket).toContainText('Мохито классический')
+  await expect(basket).not.toContainText(/киви|микс|ягодный|тыквой/i)
+})
 for (const width of [1366, 390]) {
   test('Заказ, панель, статусы и аналитика ' + width, async ({ page }) => {
     await start(page, width)

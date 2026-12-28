@@ -540,6 +540,8 @@ function processTurn(
   const literal = literalTitle(t, namedVenues(t)[0])
   const parts = literal ? undefined : partsFor(raw.toLowerCase().replace(/және/g, 'жане'))
   const counts = readCounts(literal ? '' : raw, s.step, s.people)
+  // Preserve decimals and times from the raw text, but read units from corrected menu names too.
+  if (!literal && counts.qty === undefined && t !== norm(raw)) counts.qty = readCounts(t).qty
   if (
     (counts.people !== undefined && (counts.people < 1 || counts.people > 100)) ||
     (counts.qty !== undefined && counts.qty < 1)
@@ -587,14 +589,11 @@ function processTurn(
       : {}
   const hints = { ...local, ...input.hints }
   const p = parseTaste(t, hints)
-  if (
-    s.basket.length &&
-    s.venue !== undefined &&
-    p.restaurant === undefined &&
-    (p.dish || p.exact) &&
-    !changeVenue
-  )
-    p.restaurant = s.venue
+  const availability =
+    !counts.people &&
+    !counts.qty &&
+    !counts.budget &&
+    /^(?:а )?(?:у вас )?есть (?:ли )?хачапури|^хачапури (?:у вас )?есть/.test(t)
   if (literal) {
     delete p.protein
     p.include = []
@@ -611,8 +610,9 @@ function processTurn(
     delete p.exact
   if (
     p.exact &&
-    p.restaurant !== undefined &&
-    item(p.exact).venue !== p.restaurant &&
+    !item(p.exact).title.includes(' ') &&
+    (p.restaurant ?? s.venue) !== undefined &&
+    item(p.exact).venue !== (p.restaurant ?? s.venue) &&
     p.dish &&
     !literal
   )
@@ -629,6 +629,40 @@ function processTurn(
     delete s.extra
   }
   const miss = impossible(t) || (p.names.length > 1 ? 'multi' : '')
+  if (availability && !miss) {
+    const options = menu
+      .filter(
+        (f) =>
+          (p.restaurant === undefined || f.venue === p.restaurant) &&
+          (p.exact ? f.title === item(p.exact).title : matches(f, 'khachapuri')) &&
+          safe(f, {
+            avoid: [...(s.avoid || []), ...p.avoid],
+            spice: s.spice === 'mild' ? 'mild' : undefined,
+          }) &&
+          isOpen(f.venue, now) &&
+          nextSlot(f.venue, now, s.mode).time === now + delivery.min_minutes
+      )
+      .sort(
+        (a, b) => Number(b.venue === s.venue) - Number(a.venue === s.venue) || a.price_kzt - b.price_kzt
+      )
+    if (options.length)
+      return answer(
+        [
+          l('Да, есть в меню.', 'Иә, мәзірде бар.'),
+          ...options.map((f) => f.restaurant + ' · ' + f.name + ' — ' + money(f.price_kzt)),
+        ].join('\n'),
+        options.map((f) => l('Хочу ', 'Маған ') + f.name + ' · ' + f.restaurant)
+      )
+  }
+  // Prefer the current venue, without treating it as a constraint on the requested title.
+  if (
+    s.basket.length &&
+    s.venue !== undefined &&
+    p.restaurant === undefined &&
+    (p.dish || p.exact) &&
+    !changeVenue
+  )
+    p.restaurant = s.venue
   const changes =
     counts.people !== undefined ||
     counts.budget !== undefined ||
@@ -754,8 +788,8 @@ function processTurn(
     delete s.requestedQty
     if (!parts && s.parts) s.parts = s.parts.map((x) => ({ ...x, qty: undefined }))
   }
-  if (!parts && counts.qty !== undefined && p.dish && !counts.people) {
-    s.people = counts.qty
+  if (!parts && counts.qty !== undefined && (p.dish || p.exact) && (!counts.people || p.exact)) {
+    s.people = counts.people ?? counts.qty
     s.requestedQty = counts.qty
   }
   if (counts.budget !== undefined) {

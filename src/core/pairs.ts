@@ -1,7 +1,7 @@
-import { item, merge, menus, subtotal, norm } from './catalog'
+import { item, merge, menus, subtotal } from './catalog'
 import { isOpen, nextSlot, validSlot } from './clock'
-import { numbers } from './numbers'
-import { parseTaste } from './language'
+import { numbers, readCounts } from './numbers'
+import { canonical, parseTaste } from './language'
 import { limitFor, matches, ranking, safe, type Pick, type Query } from './recommend'
 import type { Line } from './types'
 
@@ -21,23 +21,32 @@ export function partsFor(s: string): Part[] | undefined {
     .filter((x) => !!x)
   if (text.length < 2 || text.length > 6) return
   const result: Part[] = []
+  const guests = new Map<Part, number>()
   for (const fragment of text) {
     if (/^(?:без |не надо|не хочу|не добавляй|жок|керек емес)/.test(fragment)) continue
-    const p = parseTaste(norm(fragment))
+    const normalized = canonical(fragment)
+    const p = parseTaste(normalized)
     if (!p.dish && !p.exact) continue
     const n = numbers(fragment)
     const count = n.match(
       /(?:^| )(\d{1,2}) (?!чел|адам|друз|персон|гост|сут|час|тг|тыс|тенге|на |гр |мин|до |к |да |ге |га |бала|кеш|веч|утр)[а-яa-z]/
     )
     const exact = p.exact && (item(p.exact).title.includes(' ') || !p.dish) ? p.exact : undefined
-    result.push({
+    const part = {
       include: p.include,
       dish: p.dish,
       exact,
-      qty: count ? Number(count[1]) : undefined,
+      qty: readCounts(normalized).qty ?? (count ? Number(count[1]) : undefined),
       protein: p.protein,
-    })
+    }
+    result.push(part)
+    const size = readCounts(fragment).people
+    if (size !== undefined) guests.set(part, size)
   }
+  // A single guest count applies to the whole order. Separate counts belong to their own items.
+  if (guests.size > 1 || result.some((part) => part.qty !== undefined && !guests.has(part)))
+    for (const [part, size] of guests)
+      if (!part.exact || item(part.exact).serves === 1) part.qty ??= size
   return result.length >= 2 &&
     result.length <= 5 &&
     result.every((p) => p.qty === undefined || (p.qty > 0 && p.qty <= 50))
@@ -59,6 +68,7 @@ export function paired(parts: Part[], p: Query, now: number): Pick | undefined {
         'dessert',
         'fries',
         'limonade',
+        'mojito',
         'cake',
         'latte',
         'cappuccino',

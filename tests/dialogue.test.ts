@@ -22,6 +22,51 @@ const asian = 'Сәлем! Хочу что-нибудь азиатское, на
 const journey =
   asian + '|А без острого?|Ок, доставка к 19:00|город|Нет, спасибо|Демо, дом 1|Картой|Подтверждаю заказ'
 describe('Свободный диалог', () => {
+  test.each(['есть хачапури у вас', 'У вас есть хачапури?', 'хачапури есть?'])(
+    'Поиск без изменения корзины: %s',
+    (text) => {
+      const base = run('хочу донер').state
+      const r = run(text, ms, base)
+      expect(r.message.text).toContain('AFSONA · Хачапури по-аджарски — 2 690 ₸')
+      expect(r.message.text).toContain('Afsona Family · Хачапури по-мегрельски — 3 990 ₸')
+      expect(r.state.basket).toEqual(base.basket)
+      expect(run(r.message.choices[0], ms, r.state).state.pendingSwitch?.venue).toBe(4)
+    }
+  )
+  test.each([
+    ['манты с мясом на 10', 'MK297', 10, 24900],
+    ['10 порций мантов с мясом', 'MK297', 10, 24900],
+    ['махито классический для 5', 'MK395', 5, 8450],
+    ['5 классических мохито', 'MK395', 5, 8450],
+    ['Мохито классический 5 шт', 'MK395', 5, 8450],
+    ['хачапури на 3', 'MK341', 3, 8070],
+    ['2 хачапури по-мегрельски', 'MK487', 2, 7980],
+  ] as const)('Точное название и количество до и после смены ресторана: %s', (text, id, qty, total) => {
+    const base = run('Хочу донер').state
+    const preview = run(text, ms, base)
+    expect(preview.state.basket).toEqual(base.basket)
+    expect(preview.message.cards?.map((c) => ({ id: c.id, qty: c.qty }))).toEqual([{ id, qty }])
+    expect(preview.message.subtotal).toBe(total)
+    expect(run('да', ms, preview.state).state.basket).toEqual([{ id, qty }])
+    expect(run(text).state.basket).toEqual([{ id, qty }])
+  })
+  test.each([
+    '10 мантов с мясом и 5 классических махито',
+    'Манты с мясом на 10 и мохито классический для 5',
+    'Манты с мясом на 10|махито классический для 5',
+  ])('Разные количества в одном заказе: %s', (text) => {
+    const r = run(text)
+    expect(r.state.basket).toEqual([
+      { id: 'MK297', qty: 10 },
+      { id: 'MK395', qty: 5 },
+    ])
+    expect(r.message.subtotal).toBe(33350)
+  })
+  test('Бюджет не меняет вид мантов', () => {
+    const r = run('Манты с мясом на 10 до 20000')
+    expect(r.state.alternative).toBe(true)
+    expect(r.state.basket).toEqual([{ id: 'MK297', qty: 10 }])
+  })
   test.each(['махито', 'мохито', 'мохитто', 'mojito', 'мохета'])(
     'Напиток %s в своём ресторане',
     (name) => {

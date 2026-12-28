@@ -169,7 +169,10 @@ export function drinkIntent(s: State, text: string, ms: number, id: string): Rep
   }
   const n = readCounts(text)
   const units = n.s.match(/(?:^| )(\d{1,3}) (?:лимонад|мохито|шт|порц|дана)/)
-  const qty = units ? Number(units[1]) : n.qty
+  // Individual glasses have a defined per-person quantity. Shared bottles still need clarification.
+  const qty = units
+    ? Number(units[1])
+    : (n.qty ?? (f.volume_ml && f.volume_ml <= 500 ? n.people : undefined))
   if (qty !== undefined || !n.people || n.people === 1)
     return changeCart(s, { type: 'add', id: f.id, qty: qty ?? 1 }, ms, id)
   if (n.people > 100) return say(s, t('Укажите от 1 до 100 порций.', '1–100 порция таңдаңыз.'))
@@ -219,7 +222,9 @@ export function cartIntent(s: State, text: string, ms: number, id: string): Repl
           ? s.basket.length - 1
           : undefined
   const byName = (l: Line) =>
-    l.id === p.exact || (!!p.dish && matches(item(l.id), p.dish)) || text.includes(item(l.id).title)
+    p.exact
+      ? item(l.id).title === item(p.exact).title
+      : (!!p.dish && matches(item(l.id), p.dish)) || text.includes(item(l.id).title)
   const found =
     index !== undefined
       ? s.basket[index]
@@ -272,7 +277,10 @@ export function cartIntent(s: State, text: string, ms: number, id: string): Repl
     {
       type: 'add',
       id: f.id,
-      qty: n.qty || Number(n.s.match(/(?:еще|добавь|тагы) (\d{1,2})(?: |$)/)?.[1]) || 1,
+      qty:
+        n.qty ??
+        (p.exact && f.serves === 1 ? n.people : undefined) ??
+        (Number(n.s.match(/(?:еще|добавь|тагы) (\d{1,2})(?: |$)/)?.[1]) || 1),
     },
     ms,
     id
