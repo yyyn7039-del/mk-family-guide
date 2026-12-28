@@ -358,3 +358,20 @@ test('Бюджет без смены блюда и однократная доп
   expect(no.steps).not.toContain('extras')
   expect(subtotal(no.state.basket)).toBe(1590)
 })
+
+test.each([
+  'какие есть еще рестораны',
+  'какие рестораны имееютца',
+  'Какие рестораны имеются?',
+  'Какие ещё есть заведения?',
+  'тагы кандай мейрамханалар бар',
+])('Список ресторанов при активном заказе: %s', (text) => {
+  const s = run('Хочу плов на двоих до 5000', time('19:57')).state
+  const r = run(text, time('19:57'), s)
+  expect(r.message.text).toContain('Taksim Fast Food')
+  expect(r.message.text).toContain('#menu')
+  expect(r.state.basket).toEqual(s.basket)
+  expect(r.state.budget).toBe(5000)
+  expect(r.state.people).toBe(2)
+  if (/еще|ещё|тагы/.test(text)) expect(r.message.text).not.toContain('AFSONA')
+})
