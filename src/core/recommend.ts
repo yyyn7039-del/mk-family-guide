@@ -1,3 +1,4 @@
+import { freight } from './grouping'
 import {
   avoidPatterns,
   item,
@@ -12,7 +13,7 @@ import { cuisines, concepts, preferred, ingredients } from './language'
 import { isOpen, nextSlot, validSlot, shipping } from './clock'
 import type { Filters, Geo, Line, State } from './types'
 
-export type Query = Filters & Geo & { requestedQty?: number; variation?: number }
+export type Query = Filters & Geo & { requestedQty?: number; variation?: number; excludeVenue?: number }
 type Candidate = { food: Food; score: number }
 type SetChoice = { lines: Line[]; score: number; total: number }
 export type Pick = {
@@ -294,7 +295,7 @@ function plan(v: number, p: Query, cap: number, cheap = false) {
 }
 export function recommend(p: Query, now: number): Pick | undefined {
   const count = p.people || 1,
-    ranked = ranking(p),
+    ranked = ranking(p).filter((v) => v !== p.excludeVenue),
     cap = limitFor(p)
   const requested = p.restaurant
   const wanted = p.time && p.time >= now + delivery.min_minutes ? p.time : undefined
@@ -381,7 +382,8 @@ export function extraFor(s: State) {
     if (ordered.some((b) => /донер|дурум|кебаб/.test(b.title)) && f.title.includes('айран')) rank += 55
     if (ordered.some((b) => /плов|манты/.test(b.title)) && /чай |компот/.test(f.title)) rank += 55
     if (!rank) return 0
-    if (f.price_kzt + sum <= (s.budget ?? Infinity)) rank += 100
+    const fee = s.budgetAll ? freight(s, [...s.basket, { id: f.id, qty: 1 }]).floor : 0
+    if (f.price_kzt + sum + fee <= (s.budget ?? Infinity)) rank += 200
     if (gap && f.price_kzt >= gap) rank += 25
     if (f.missing) rank -= 10
     if (/ред булл/.test(f.title)) return 0

@@ -14,7 +14,7 @@ import {
   literalTitle,
 } from './language'
 import { addresses, deliveryText, tr } from './locale'
-import { safe, matches, ranking } from './recommend'
+import { safe, matches, ranking, recommend } from './recommend'
 import { checkout, consent, escalate, say, updateMode, limitWarning, show } from './checkout'
 import { buttons, offer, mildText } from './offer'
 import { cartIntent, cartView, changeCart, drinkIntent, type Action } from './cart'
@@ -179,6 +179,11 @@ export function reply(
     result.message.ticket
   )
     return result
+  if (result.state.budget !== undefined && readCounts(t).budget !== undefined) {
+    current.budget = result.state.budget
+    current.budgetPerHead = result.state.budgetPerHead
+    delete current.approvedLimit
+  }
   return switchPrompt(current, result.state, result.message.event)
 }
 function switchPrompt(current: State, next: State, event?: Reply['message']['event']) {
@@ -465,7 +470,7 @@ function processTurn(
       return checkout(s, ms, id, l('Добавил. Блюда — ', 'Қостым. Тағамдар — ') + money(sum) + '.')
     }
     if (
-      /^(нет|нет спасибо|не надо|не нужно|жок|жок ракмет|жок рахмет|пропустить|коспа|без этого|керек емес|нет не надо|не добавляй|отказываюсь)$/.test(
+      /^(нет|нет спасибо|не надо|не нужно|не хочу|неа|без добавок|оставь так|кажет емес|жок|жок ракмет|жок рахмет|пропустить|коспа|без этого|керек емес|нет не надо|не добавляй|отказываюсь)$/.test(
         t
       )
     )
@@ -640,7 +645,8 @@ function processTurn(
         'Бюджетті теңгемен оң санмен көрсетіңіз.'
       )
     )
-  const changeVenue = /друг(?:ой|ого) ресторан|другое место|баска мейрамхана|смени ресторан/.test(t)
+  const changeVenue =
+    /друг(?:ой|ого|ие|их|ом|им) ресторан|другое место|баска мейрамхана|смени ресторан/.test(t)
   const another =
     /другой вариант|еще вариант|что еще|что то другое|другое блюдо|еще что|баска нуска|таг[ыи] не|замени|поменяй набор/.test(
       t
@@ -922,6 +928,26 @@ function processTurn(
       '4',
     ])
   }
+  // A new open-ended meal search replaces the old dish, unlike a price correction.
+  const broadMeal =
+    !p.dish &&
+    !p.exact &&
+    !p.cuisine &&
+    p.restaurant === undefined &&
+    /(?:^| )(?:блюда|блюдо|блюд|еду|поесть|покушать|что нибудь|тамак|тагамдар)(?: |$)/.test(t) &&
+    (changeVenue || (counts.budget !== undefined && counts.people !== undefined))
+  if (broadMeal) {
+    delete s.dish
+    delete s.exact
+    delete s.parts
+    delete s.requestedQty
+    delete s.include
+    delete s.cuisine
+    delete s.mood
+    delete s.protein
+    delete s.variation
+    if (!changeVenue && s.restaurant === undefined) delete s.branch
+  }
   const fullSwitch =
     (p.dish || p.exact || p.cuisine || p.restaurant !== undefined || p.mood) &&
     s.basket.length &&
@@ -1006,12 +1032,16 @@ function processTurn(
     delete s.restaurant
     delete s.exact
     delete s.branch
-    const next = ranking(s).find(
-      (v) =>
-        v !== old &&
-        isOpen(v, now) &&
-        (!s.dish || menu.some((f) => f.venue === v && matches(f, s.dish!)))
-    )
+    const candidate = recommend({ ...s, excludeVenue: old }, now)
+    const next =
+      candidate && !candidate.issue
+        ? candidate.venue
+        : ranking(s).find(
+            (v) =>
+              v !== old &&
+              isOpen(v, now) &&
+              (!s.dish || menu.some((f) => f.venue === v && matches(f, s.dish!)))
+          )
     if (next === undefined)
       return answer(
         l(

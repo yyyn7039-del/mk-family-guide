@@ -332,3 +332,29 @@ describe('Инварианты подбора', () => {
           if (spice === 'hot') expect(r.lines.every((l) => item(l.id).hot)).toBe(true)
         })
 })
+
+test('После плова ищем блюда на двоих до 5к и не меняем корзину молча', () => {
+  const first = run('Хочу плов на двоих до 9000', time('19:57'))
+  for (const text of [
+    'есть у вас блюда на двоих до 5к',
+    'так в других ресторанах имеется же блюда до 5к',
+  ]) {
+    const r = run(text, time('19:57'), first.state)
+    const alt = r.state.pendingSwitch!
+    expect(r.state.basket).toEqual(first.state.basket)
+    expect(alt.venue).not.toBe(first.state.venue)
+    expect(alt.people).toBe(2)
+    expect(subtotal(alt.basket)).toBeLessThanOrEqual(5000)
+    expect(alt.basket.reduce((n, line) => n + line.qty, 0)).toBeGreaterThanOrEqual(2)
+    expect(r.state.budget).toBe(5000)
+  }
+})
+test('Бюджет без смены блюда и однократная допродажа', () => {
+  const r = run('Хочу плов на двоих до 9000|а до 5к')
+  expect(r.state.dish).toBe('plov')
+  const sale = run('Сэндвич-донер курица до 1590|Самовывоз')
+  expect(item(sale.state.extra!).venue).toBe(sale.state.venue)
+  const no = run('Не хочу|Ближайшее|Картой', ms, sale.state)
+  expect(no.steps).not.toContain('extras')
+  expect(subtotal(no.state.basket)).toBe(1590)
+})
